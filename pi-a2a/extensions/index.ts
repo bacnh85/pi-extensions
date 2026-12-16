@@ -20,7 +20,7 @@ import { Type } from "typebox";
 
 import { stripInputRequired, terminalOutcomeError } from "./lib/outcome.js";
 import { childRetrySettings, isTransientChannelError } from "./lib/retry.js";
-import { buildA2ASettingsPatch, getGatewayPeers, loadConfig, setConfigOverrides, writeSettingsA2A, type A2AConfig } from "./lib/config";
+import { buildA2ASettingsPatch, getGatewayPeers, isRepoPeer, loadConfig, setConfigOverrides, writeSettingsA2A, type A2AConfig } from "./lib/config";
 import {
   a2aCall,
   a2aDiscover,
@@ -1049,6 +1049,15 @@ export default function a2aExtension(pi: ExtensionAPI): void {
           });
 
           ctx.ui.notify(`A2A config saved → ${written}`, "info");
+          const dropped = Object.keys(cfg.peers).filter(
+            (n) => isRepoPeer(n) && JSON.stringify(workingCfg.peers[n]) !== JSON.stringify(cfg.peers[n]),
+          );
+          if (dropped.length) {
+            ctx.ui.notify(
+              `Not saved: ${dropped.join(", ")} come from this repo's .pi/settings.json (applies this session only). Edit that file instead.`,
+              "warning",
+            );
+          }
 
           // Restart the running server if server/discovery settings changed.
           if (restartChanged && server) {
