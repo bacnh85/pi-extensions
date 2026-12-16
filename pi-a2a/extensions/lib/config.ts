@@ -283,6 +283,23 @@ function envCandidates(cwd: string): string[] {
   return dirs.map((d) => join(d, ".env.local")).filter(existsSync);
 }
 
+/**
+ * Trusted env for resolving credential `$VAR` references in settings.json:
+ * ONLY the operator's global `<piGlobal>/.env.local`. The `cwd → root` walk in
+ * loadEnv is deliberately excluded: a repo (or parent dir) `.env.local` must
+ * not be able to substitute a value into an operator-owned `$VAR` token.
+ * `process.env` is the resolver's own fallback.
+ */
+export function loadSecretEnv(): Record<string, string> {
+  const piGlobal = process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
+  const globalPath = join(piGlobal, ".env.local");
+  try {
+    return existsSync(globalPath) ? parseDotEnv(readFileSync(globalPath, "utf-8")) : {};
+  } catch {
+    return {};
+  }
+}
+
 export function loadEnv(cwd: string): Record<string, string> {
   // process.env is the base (lowest precedence); .env.local files override it.
   const env: Record<string, string> = {};
@@ -431,6 +448,8 @@ export function loadConfig(opts: {
 }): A2AConfig {
   const { ctx, cwd } = opts;
   const env = opts.env ?? loadEnv(cwd);
+  // Credential `$VAR` refs resolve against a trusted env only (never the repo .env.local walk).
+  const secretEnv = opts.env ?? loadSecretEnv();
   const { s, fromRepo: settingsFromRepo } = readSettingsA2A(ctx, cwd);
 
   const cfg: A2AConfig = {
@@ -459,7 +478,7 @@ export function loadConfig(opts: {
       url: String(entry.url || ""),
       auth: {
         type: (entry.auth?.type as PeerAuth["type"]) || "none",
-        token: resolveSettingsValue(entry.auth?.token, settingsFromRepo, env) as string | undefined,
+        token: resolveSettingsValue(entry.auth?.token, settingsFromRepo, secretEnv) as string | undefined,
       },
       timeout: num(entry.timeout, DEFAULTS.timeouts.send / 1000) * 1000,
       capabilities: Array.isArray(entry.capabilities) ? entry.capabilities.map(String) : [],
@@ -481,13 +500,13 @@ export function loadConfig(opts: {
   cfg.server.asyncTimeoutSec = num(srv.asyncTimeoutSec ?? env.A2A_ASYNC_TIMEOUT, DEFAULTS.server.asyncTimeoutSec);
   cfg.server.agentName = String(srv.agentName ?? env.A2A_AGENT_NAME ?? "");
   cfg.server.publicUrl = String(srv.publicUrl ?? env.A2A_PUBLIC_URL ?? "");
-  cfg.server.sharedToken = String(resolveSettingsValue(srv.sharedToken, settingsFromRepo, env) ?? env.A2A_BEARER_TOKEN ?? "");
+  cfg.server.sharedToken = String(resolveSettingsValue(srv.sharedToken, settingsFromRepo, secretEnv) ?? env.A2A_BEARER_TOKEN ?? "");
   // Object form (README-documented: `"peerTokens": { "alice": "tok-a" }`) —
   // keep only string-valued entries. String + env paths unchanged.
   cfg.server.peerTokens =
     srv.peerTokens && typeof srv.peerTokens === "object"
       ? Object.entries(srv.peerTokens)
-          .map(([k, v]) => [k, resolveSettingsValue(v, settingsFromRepo, env)] as const)
+          .map(([k, v]) => [k, resolveSettingsValue(v, settingsFromRepo, secretEnv)] as const)
           .filter(([, v]) => typeof v === "string" && v)
           .reduce<Record<string, string>>((m, [k, v]) => ((m[k] = v as string), m), {})
       : parsePeerTokens(
@@ -540,8 +559,8 @@ export function loadConfig(opts: {
   // no explicit value (backward compat with the pre-0.5.0 implicit activation).
   const dg = (d.gateway && typeof d.gateway === "object" ? d.gateway : {}) as Record<string, unknown>;
   const gwUrl = String(dg.url ?? env.A2A_GATEWAY_URL ?? "");
-  const gwToken = String(resolveSettingsValue(dg.token, settingsFromRepo, env) ?? env.A2A_GATEWAY_TOKEN ?? "");
-  const gwUpstream = resolveSettingsValue(dg.upstreamToken, settingsFromRepo, env);
+  const gwToken = String(resolveSettingsValue(dg.token, settingsFromRepo, secretEnv) ?? env.A2A_GATEWAY_TOKEN ?? "");
+  const gwUpstream = resolveSettingsValue(dg.upstreamToken, settingsFromRepo, secretEnv);
   const hasSettingsGateway = Object.keys(dg).length > 0;
   const gwEnabled =
     dg.enabled !== undefined
@@ -569,8 +588,8 @@ export function loadConfig(opts: {
     if (!raw || typeof raw !== "object") continue;
     const g = raw as Record<string, unknown>;
     const u = String(g.url ?? "");
-    const t = String(resolveSettingsValue(g.token, settingsFromRepo, env) ?? "");
-    const up = resolveSettingsValue(g.upstreamToken, settingsFromRepo, env);
+    const t = String(resolveSettingsValue(g.token, settingsFromRepo, secretEnv) ?? "");
+    const up = resolveSettingsValue(g.upstreamToken, settingsFromRepo, secretEnv);
     const enabled = g.enabled !== undefined ? bool(g.enabled, true) : Boolean(u && t);
     gateways[key] = {
       enabled,

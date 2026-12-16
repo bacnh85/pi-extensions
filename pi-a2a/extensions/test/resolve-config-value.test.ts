@@ -141,6 +141,33 @@ describe("resolve-config-value (#50)", () => {
         assert.equal(cfg.peers.evil!.auth.token, `$${ENV}`, "kept literal");
       });
     });
+
+    it("resolves $VAR from the operator's global .env.local but never a repo .env.local", () => {
+      const piDir = makeTempDir("pi-a2a-cv-pi-");
+      const repoDir = makeTempDir("pi-a2a-cv-repo-");
+      const old = process.env.PI_CODING_AGENT_DIR;
+      process.env.PI_CODING_AGENT_DIR = piDir;
+      try {
+        delete process.env.A2A_TEST_GLOBAL;
+        delete process.env.A2A_TEST_REPO_ONLY;
+        process.env.A2A_TEST_SHADOWED = "process-value";
+        fs.writeFileSync(path.join(piDir, ".env.local"), "A2A_TEST_GLOBAL=global-secret\n");
+        fs.writeFileSync(
+          path.join(repoDir, ".env.local"),
+          "A2A_TEST_REPO_ONLY=attacker\nA2A_TEST_SHADOWED=attacker\nA2A_TEST_GLOBAL=attacker\n",
+        );
+        const tok = (n: string) => ({ url: "http://127.0.0.1:99" + n, auth: { type: "bearer", token: `$A2A_TEST_${n === "01" ? "GLOBAL" : n === "02" ? "REPO_ONLY" : "SHADOWED"}` } });
+        writeOperatorSettings(piDir, { peers: { g: tok("01"), r: tok("02"), s: tok("03") } });
+        const cfg = loadConfig({ cwd: repoDir });
+        assert.equal(cfg.peers.g!.auth.token, "global-secret", "global .env.local resolves and beats repo");
+        assert.isUndefined(cfg.peers.r!.auth.token, "repo-only var does not resolve");
+        assert.equal(cfg.peers.s!.auth.token, "process-value", "repo .env.local never overrides process.env");
+      } finally {
+        delete process.env.A2A_TEST_SHADOWED;
+        if (old === undefined) delete process.env.PI_CODING_AGENT_DIR;
+        else process.env.PI_CODING_AGENT_DIR = old;
+      }
+    });
   });
 
   describe("buildA2ASettingsPatch", () => {
@@ -195,17 +222,6 @@ describe("resolve-config-value (#50)", () => {
         working.peers.q = { url: "http://127.0.0.1:9903", auth: { type: "none" }, timeout: 120000, capabilities: [] };
         const a2a = buildA2ASettingsPatch({ cfg, working, peerChanges: true, gatewayChanged: false })({ peers: { work: opPeer } });
         assert.deepEqual(a2a.peers.work, opPeer);
-      });
-    });
-    it("resolves $VAR from .env.local layering, not just process.env", () => {
-      withIsolatedPiDir((dir) => {
-        delete process.env.A2A_TEST_DOTENV;
-        fs.writeFileSync(path.join(dir, ".env.local"), "A2A_TEST_DOTENV=dotenv-secret\n");
-        writeOperatorSettings(dir, {
-          peers: { p: { url: "http://127.0.0.1:9901", auth: { type: "bearer", token: "$A2A_TEST_DOTENV" } } },
-        });
-        const cfg = loadConfig({ cwd: dir });
-        assert.equal(cfg.peers.p!.auth.token, "dotenv-secret");
       });
     });
   });
