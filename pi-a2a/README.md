@@ -519,10 +519,12 @@ The isolated session's activity is **surfaced to the host TUI** as transcript
 messages + toasts (see "Inbound activity in the host TUI") — you see what the
 inbound task is doing without it running in your live session.
 
-The isolated session runs the **full extension lifecycle**: after creation it
-fires `session_start` (via `bindExtensions`, the same thing the SDK's print
-mode does), so extensions that wire their tools on session start — e.g.
-pi-mcp-extension's MCP servers — are available to the dispatched agent, and
+The isolated session runs the **full extension lifecycle**: it registers Pi's
+native built-in extensions (`codemode`, `tool-search`, `mcp`, honoring user
+opt-outs such as `-builtin:mcp`), forwards the host's effective `defaultTools`,
+and after creation fires `session_start` (via `bindExtensions`, the same thing
+the SDK's print mode does), so both native MCP servers and extension-wired tools
+(e.g. `pi-mcp-extension`) are available to the dispatched agent, and
 `session_shutdown` is emitted on completion so extension-started processes
 are cleaned up. The child never touches the host's own inbound server:
 server lifecycle handlers are host-session-only.

@@ -57,7 +57,33 @@ function cfgFor(ctx: ExtensionContext): A2AConfig {
 // (Same proven path pi-subagent uses; lazy import to avoid load cost.)
 // ---------------------------------------------------------------------------
 
-function makeSessionRunner(ctx: ExtensionContext, cfg?: A2AConfig): SessionRunner {
+/**
+ * Built-in CLI extensions that `DefaultResourceLoader` does not auto-register
+ * for SDK-created sessions. Guarded per factory so older Pi SDKs stay compatible,
+ * with `replaceable: true, builtin: true` so user opt-outs (`-builtin:mcp`, etc.)
+ * and on-disk extensions behave identically to the CLI.
+ */
+export function childBuiltinExtensionFactories(sdk: Record<string, unknown>) {
+  const specs: Array<[string, string]> = [
+    ["codemode", "createCodemodeExtension"],
+    ["tool-search", "createToolSearchExtension"],
+    ["mcp", "createMcpExtension"],
+  ];
+  const factories: Array<{ name: string; factory: any; replaceable: true; builtin: true }> = [];
+  for (const [name, fnName] of specs) {
+    const create = sdk[fnName];
+    if (typeof create === "function") {
+      factories.push({ name, factory: (create as () => any)(), replaceable: true, builtin: true });
+    }
+  }
+  return factories;
+}
+
+function makeSessionRunner(
+  ctx: ExtensionContext,
+  cfg?: A2AConfig,
+  defaultTools?: string[],
+): SessionRunner {
   return async ({ message, taskId, signal, onProgress }) => {
     const sdk = await import("@earendil-works/pi-coding-agent");
     const { createAgentSession, SessionManager, SettingsManager, DefaultResourceLoader } = sdk;
@@ -90,6 +116,10 @@ function makeSessionRunner(ctx: ExtensionContext, cfg?: A2AConfig): SessionRunne
     // bounded 3 retries / short backoff (~7s of coverage), converting the
     // channel blip into a blip. See lib/retry.ts.
     const settingsManager = SettingsManager.inMemory({
+      // Preserve the host's effective tool defaults (including explicit removals).
+      // Do not pass createAgentSession({ tools }): that turns defaults into a
+      // strict allowlist and filters out native MCP tools.
+      ...(defaultTools !== undefined ? { defaultTools } : {}),
       compaction: { enabled: true, keepRecentTokens },
       retry: childRetrySettings(),
     });
@@ -98,10 +128,12 @@ function makeSessionRunner(ctx: ExtensionContext, cfg?: A2AConfig): SessionRunne
     // any host extensions (pi-model-tools' ds-anchor bootstrap included).
     // Letting DefaultResourceLoader fall back to SettingsManager.create(cwd,
     // agentDir) loads the real on-disk settings/packages — the same path
-    // pi-subagent's runner uses.
+    // pi-subagent's runner uses. SDK sessions do not auto-register CLI built-ins,
+    // so pass the built-in factories explicitly with CLI replacement/opt-out semantics.
     const resourceLoader = new DefaultResourceLoader({
       cwd,
       agentDir: sdk.getAgentDir(),
+      extensionFactories: childBuiltinExtensionFactories(sdk as unknown as Record<string, unknown>),
     });
     await resourceLoader.reload({
       // Forward the host's trust decision so project-local (.pi/) extensions
@@ -1074,7 +1106,7 @@ export default function a2aExtension(pi: ExtensionAPI): void {
                 ctx: ectx,
                 cwd: ectx.cwd,
                 piDir: piDir(),
-                runner: makeSessionRunner(ectx, fresh),
+                runner: makeSessionRunner(ectx, fresh, pi.getSettings?.()?.defaultTools),
                 api: pi,
                 onActivity: (a) => broadcastActivity(pi, ectx, fresh, a),
                 onStatus: statusSink(pi, ectx),
@@ -1116,7 +1148,7 @@ export default function a2aExtension(pi: ExtensionAPI): void {
             ctx: ectx,
             cwd: ectx.cwd,
             piDir: piDir(),
-            runner: makeSessionRunner(ectx, cfg),
+            runner: makeSessionRunner(ectx, cfg, pi.getSettings?.()?.defaultTools),
             api: pi,
             onActivity: (a) => broadcastActivity(pi, ectx, cfg, a),
             onStatus: statusSink(pi, ectx),
@@ -1215,7 +1247,7 @@ export default function a2aExtension(pi: ExtensionAPI): void {
         ctx,
         cwd: ctx.cwd,
         piDir: piDir(),
-        runner: makeSessionRunner(ctx, cfg),
+        runner: makeSessionRunner(ctx, cfg, pi.getSettings?.()?.defaultTools),
         api: pi,
         onActivity: (a) => broadcastActivity(pi, ctx, cfg, a),
         onStatus: statusSink(pi, ctx),
