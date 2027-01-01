@@ -15,7 +15,6 @@
 
 import * as path from "node:path";
 import * as fsPromises from "node:fs/promises";
-import { StringEnum } from "@earendil-works/pi-ai";
 import {
   CONFIG_DIR_NAME,
   DynamicBorder,
@@ -29,6 +28,20 @@ import {
 import { Container, Markdown, SelectList, Spacer, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 
+// Local Google-compatible string enum schema preserving TypeBox Static<T> inference
+// on Pi 1.12+, where pi-ai's StringEnum returns pi-schema's Schema<T> (widens to unknown).
+function stringEnum<T extends readonly string[]>(
+  values: T,
+  options?: { description?: string; default?: T[number] },
+) {
+  return Type.Unsafe<T[number]>({
+    type: "string",
+    enum: [...values],
+    ...(options?.description !== undefined ? { description: options.description } : {}),
+    ...(options?.default !== undefined ? { default: options.default } : {}),
+  });
+}
+
 import { type AgentColor, type AgentConfig, type AgentScope, discoverAgents, formatAgentList, getModelCandidates, invalidateAgentCache } from "./agents.ts";
 import {
   type SubAgentProgress,
@@ -38,6 +51,7 @@ import {
   getResultOutput,
   isFailedResult,
   mapWithConcurrencyLimit,
+  recordSubagentUsage,
   runSubAgent,
   startHeartbeat,
 } from "./runner.ts";
@@ -149,7 +163,7 @@ const TaskItem = Type.Object({
   task: Type.String({ description: "Task to delegate to the agent" }),
   cwd: Type.Optional(Type.String({ description: "Working directory for the agent" })),
   timeout: Type.Optional(Type.Number({ description: "Inactivity timeout in ms; aborts on no activity within timeout. Default: 3 min (PI_SUBAGENT_INACTIVITY_TIMEOUT_MINS). The agent always has a lifetime cap: default 20 min  or (PI_SUBAGENT_HARD_TIMEOUT_MINS)." })),
-  merge: Type.Optional(StringEnum(["3way"] as const, { description: "With a worktree-sandboxed agent, apply its diff to the parent checkout via git apply --3way after it completes. Conflicts are reported, not resolved. Default: patch returned only." })),
+  merge: Type.Optional(stringEnum(["3way"] as const, { description: "With a worktree-sandboxed agent, apply its diff to the parent checkout via git apply --3way after it completes. Conflicts are reported, not resolved. Default: patch returned only." })),
 });
 
 const ChainItem = Type.Object({
@@ -157,10 +171,10 @@ const ChainItem = Type.Object({
   task: Type.String({ description: "Task with optional {previous} placeholder for prior output" }),
   cwd: Type.Optional(Type.String({ description: "Working directory for the agent" })),
   timeout: Type.Optional(Type.Number({ description: "Inactivity timeout in ms; aborts on no activity within timeout. Default: 3 min (PI_SUBAGENT_INACTIVITY_TIMEOUT_MINS). The agent always has a lifetime cap: default 20 min or (PI_SUBAGENT_HARD_TIMEOUT_MINS)." })),
-  merge: Type.Optional(StringEnum(["3way"] as const, { description: "With a worktree-sandboxed agent, apply its diff to the parent checkout via git apply --3way after the step completes. Conflicts are reported, not resolved." })),
+  merge: Type.Optional(stringEnum(["3way"] as const, { description: "With a worktree-sandboxed agent, apply its diff to the parent checkout via git apply --3way after the step completes. Conflicts are reported, not resolved." })),
 });
 
-const AgentScopeSchema = StringEnum(["user", "project", "both"] as const, {
+const AgentScopeSchema = stringEnum(["user", "project", "both"] as const, {
   description:
     'Which agent directories to use. Default: "user". Use "both" to include project-local agents.',
   default: "user",
@@ -197,9 +211,9 @@ const SubagentParams = Type.Object({
   // See Security model section in README.
   cwd: Type.Optional(Type.String({ description: "Working directory (single mode, must be inside workspace)" })),
   timeout: Type.Optional(Type.Number({ description: "Inactivity timeout for the whole run, in ms; resets on activity, aborts on silence. Default 3 min (PI_SUBAGENT_INACTIVITY_TIMEOUT_MINS). Lifetime cap: 20 min or (PI_SUBAGENT_HARD_TIMEOUT_MINS)." })),
-  merge: Type.Optional(StringEnum(["3way"] as const, { description: "Single mode: with a worktree-sandboxed agent, apply its diff to the parent checkout via git apply --3way after it completes. Conflicts are reported, not resolved. Default: patch returned only." })),
+  merge: Type.Optional(stringEnum(["3way"] as const, { description: "Single mode: with a worktree-sandboxed agent, apply its diff to the parent checkout via git apply --3way after it completes. Conflicts are reported, not resolved. Default: patch returned only." })),
   instructions: Type.Optional(Type.String({ description: "Bounded repository/task instructions passed to each child (max 16 KB)" })),
-  runner: Type.Optional(StringEnum(["sdk", "herdr"] as const, {
+  runner: Type.Optional(stringEnum(["sdk", "herdr"] as const, {
     description: 'Execution backend: "sdk" (in-process, lean) or "herdr" (visible interactive pi panes in a herdr session; one tab per agent type, one pane per instance). Default: herdr when pi runs inside herdr, otherwise sdk.',
   })),
   abortOnFailure: Type.Optional(Type.Boolean({ description: "In parallel mode, cancel remaining tasks when one fails. Default: false.", default: false })),
@@ -333,6 +347,7 @@ export default function (pi: ExtensionAPI) {
       onMessage: (result) => threadStore.updateThread(thread.id, { result }),
       onProgress: (progress) => { threadStore.updateProgress(thread.id, progress); request.onProgress?.(progress); },
     }).then((result) => {
+      try { recordSubagentUsage(pi, result, request.agent); } catch { /* best-effort */ }
       threadStore.updateThread(thread.id, {
         status: isFailedResult(result) ? (result.stopReason === "aborted" ? "aborted" : "failed") : "completed",
         result,
@@ -886,6 +901,7 @@ export default function (pi: ExtensionAPI) {
               const choice = await ctx.ui.select(
                 `Run project-local agents?\n\nAgents: ${names}\nSource: ${dir}\n\nProject agents are repo-controlled. Only continue for trusted repositories.`,
                 ["Allow once", "Trust for this session", "Deny"],
+                { blockedKind: "permission" },
               );
               if (choice !== "Allow once" && choice !== "Trust for this session") {
                 return {
@@ -1291,6 +1307,9 @@ export default function (pi: ExtensionAPI) {
             status: isFailedResult(result) ? (result.stopReason === "aborted" ? "aborted" : "failed") : "completed",
             result,
           });
+          if (!herdrActive) {
+            try { recordSubagentUsage(pi, result, step.agent); } catch { /* best-effort */ }
+          }
           recordForegroundHistory(historyId, step.agent, dispatchTask, result, thread.createdAt);
           results.push(result);
 
@@ -1519,6 +1538,9 @@ export default function (pi: ExtensionAPI) {
                   status: isFailedResult(result) ? (result.stopReason === "aborted" ? "aborted" : "failed") : "completed",
                   result,
                 });
+                if (!prepared) {
+                  try { recordSubagentUsage(pi, result, t.agent); } catch { /* best-effort */ }
+                }
                 recordForegroundHistory(historyId, t.agent, t.task, result, parallelThreads[index].createdAt);
                 // Early-abort: if this task failed and abortOnFailure is set
                 if (abortOnFailure && isFailedResult(result) && !abortCause) {
@@ -1621,6 +1643,9 @@ export default function (pi: ExtensionAPI) {
           status: isFailedResult(result) ? (result.stopReason === "aborted" ? "aborted" : "failed") : "completed",
           result,
         });
+        if (!herdrActive) {
+          try { recordSubagentUsage(pi, result, params.agent); } catch { /* best-effort */ }
+        }
         recordForegroundHistory(historyId, params.agent, params.task, result, thread.createdAt);
         const isError = isFailedResult(result);
 
@@ -1956,7 +1981,7 @@ export default function (pi: ExtensionAPI) {
   // ---------------------------------------------------------------------------
 
   const HerdrControlParams = Type.Object({
-    action: StringEnum(["list", "status", "read", "prompt", "cancel", "focus", "close-tab", "forget"] as const, {
+    action: stringEnum(["list", "status", "read", "prompt", "cancel", "focus", "close-tab", "forget"] as const, {
       description:
         "list: delegated agents with live states; status: one agent's lifecycle state; " +
         "read: recent pane output (best-effort — TUI agents render on the alternate screen); " +

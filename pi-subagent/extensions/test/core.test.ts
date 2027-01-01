@@ -8,7 +8,7 @@ import { ModelRuntime, type ModelRegistry } from "@earendil-works/pi-coding-agen
 import { InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { discoverAgents, getModelCandidates, invalidateAgentCache } from "../agents.ts";
 import { resolveModel, runWithModelFallback } from "../model.ts";
-import { mapWithConcurrencyLimit, isFailedResult, getResultOutput, getFinalOutput, runSubAgent, startHeartbeat, createWorktree, captureWorktreeDiff, removeWorktree, applyWorktreePatch3way, formatPatchBlock, defaultExec, type SubAgentResult } from "../runner.ts";
+import { mapWithConcurrencyLimit, isFailedResult, getResultOutput, getFinalOutput, recordSubagentUsage, runSubAgent, startHeartbeat, createWorktree, captureWorktreeDiff, removeWorktree, applyWorktreePatch3way, formatPatchBlock, defaultExec, type SubAgentResult } from "../runner.ts";
 import { ThreadStore } from "../threads.ts";
 import {
   isRateLimitError,
@@ -1736,4 +1736,88 @@ describe("isRateLimitError", () => {
   it("rejects generic errors", () => assert.ok(!isRateLimitError("Internal server error")));
   it("rejects empty", () => assert.ok(!isRateLimitError("")));
   it("rejects 503 alone", () => assert.ok(!isRateLimitError("503 Service Unavailable")));
+});
+
+describe("recordSubagentUsage", () => {
+  it("sums assistant message usage across turns and skips zero-usage results", () => {
+    const calls: unknown[] = [];
+    const pi = { appendUsage: (rec: unknown) => calls.push(rec) };
+    const zero: SubAgentResult = {
+      agent: "scout", task: "t", exitCode: 1, messages: [], stderr: "",
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, turns: 0 },
+      model: "openai/gpt-4o",
+    };
+    recordSubagentUsage(pi, zero);
+    assert.equal(calls.length, 0);
+
+    const multi: SubAgentResult = {
+      agent: "worker", task: "t", exitCode: 0, stderr: "",
+      model: "anthropic/claude-sonnet-4",
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, turns: 2 },
+      messages: [
+        { role: "assistant", content: [], api: "a" as never, provider: "anthropic" as never, model: "claude-sonnet-4", stopReason: "toolUse", timestamp: 0, usage: { input: 100, output: 20, cacheRead: 10, cacheWrite: 5, totalTokens: 135, reasoning: 8, cost: { input: 0.001, output: 0.002, cacheRead: 0.0001, cacheWrite: 0.0002, total: 0.0033 } } },
+        { role: "assistant", content: [], api: "a" as never, provider: "anthropic" as never, model: "claude-sonnet-4", stopReason: "stop", timestamp: 1, usage: { input: 50, output: 30, cacheRead: 0, cacheWrite: 0, totalTokens: 80, cost: { input: 0.0005, output: 0.003, cacheRead: 0, cacheWrite: 0, total: 0.0035 } } },
+      ],
+    };
+    recordSubagentUsage(pi, multi, "custom-note");
+    assert.equal(calls.length, 1);
+    const rec = calls[0] as any;
+    assert.equal(rec.kind, "subagent");
+    assert.equal(rec.provider, "anthropic");
+    assert.equal(rec.model, "claude-sonnet-4");
+    assert.equal(rec.note, "custom-note");
+    assert.equal(rec.usage.input, 150);
+    assert.equal(rec.usage.output, 50);
+    assert.equal(rec.usage.cacheRead, 10);
+    assert.equal(rec.usage.cacheWrite, 5);
+    assert.equal(rec.usage.reasoning, 8);
+    assert.equal(rec.usage.totalTokens, 215);
+  });
+
+  it("falls back to aggregate result.usage when messages omit usage and tolerates missing pi.appendUsage", () => {
+    const calls: unknown[] = [];
+    const pi = { appendUsage: (rec: unknown) => calls.push(rec) };
+    const result: SubAgentResult = {
+      agent: "scout", task: "t", exitCode: 0, messages: [], stderr: "",
+      model: "bare-model",
+      usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, cost: 0.01, contextTokens: 15, turns: 1 },
+    };
+    recordSubagentUsage(pi, result);
+    assert.deepEqual(calls, [{
+      kind: "subagent",
+      provider: "unknown",
+      model: "bare-model",
+      usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.01 } },
+      note: "scout",
+    }]);
+    recordSubagentUsage({}, result); // older Pi without appendUsage — no throw
+  });
+});
+
+describe("pi-subagent before_agent_start custom-message safety", () => {
+  it("handles custom-message events without crashing and still injects agent catalog", async () => {
+    const mod = await import("../index.ts");
+    const handlers = new Map<string, Function[]>();
+    const fakePi: any = {
+      on: (name: string, fn: Function) => { const list = handlers.get(name) ?? []; list.push(fn); handlers.set(name, list); },
+      events: { on: () => {}, emit: () => {} },
+      registerTool: () => {},
+      registerCommand: () => {},
+      registerMessageRenderer: () => {},
+      registerEntryRenderer: () => {},
+      registerShortcut: () => {},
+      getActiveTools: () => [],
+      setActiveTools: () => {},
+    };
+    mod.default(fakePi);
+    const beforeStart = handlers.get("before_agent_start")?.[0];
+    assert.ok(beforeStart);
+    const res = await beforeStart({
+      type: "before_agent_start",
+      messageType: "custom",
+      message: { role: "custom", customType: "trigger", content: "wake", display: false, timestamp: 0 },
+      systemPrompt: "Base",
+    });
+    assert.match(res?.systemPrompt ?? "", /## Available Subagents/);
+  });
 });

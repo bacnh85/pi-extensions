@@ -1,6 +1,6 @@
 import { BorderedLoader, buildSessionContext, convertToLlm, getMarkdownTheme, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Box, Markdown, Text } from "@earendil-works/pi-tui";
-import { runIsolated } from "../lib/isolated-model";
+import { appendSecondaryUsage, runIsolated, type OnIsolatedUsage } from "../lib/isolated-model";
 import { loadUtilityConfig } from "../lib/utility-config";
 
 const BTW_CONTEXT_BUDGET = 16_384; // ~4K tokens for transcript context
@@ -71,11 +71,11 @@ function buildTranscript(ctx: ExtensionContext): string {
   return `<transcript>\n${JSON.stringify({ omitted, messages: [...first, ...recent] }, null, 2)}\n</transcript>`;
 }
 
-async function askBtw(ctx: ExtensionContext, model: string | undefined, query: string, systemPrompt: string, signal?: AbortSignal): Promise<string> {
+async function askBtw(ctx: ExtensionContext, model: string | undefined, query: string, systemPrompt: string, signal?: AbortSignal, onUsage?: OnIsolatedUsage): Promise<string> {
   return runIsolated(ctx, model, {
     systemPrompt,
     messages: [{ role: "user", content: [{ type: "text", text: query }], timestamp: Date.now() }],
-  }, undefined, signal);
+  }, undefined, signal, undefined, onUsage);
 }
 
 export function registerBtw(pi: ExtensionAPI): void {
@@ -113,14 +113,14 @@ export function registerBtw(pi: ExtensionAPI): void {
             done(next);
           };
           loader.onAbort = () => finish({ cancelled: true });
-          void askBtw(ctx, config.btw.model, query, systemPrompt, loader.signal)
+          void askBtw(ctx, config.btw.model, query, systemPrompt, loader.signal, (rec) => appendSecondaryUsage(pi, "plan", rec, "btw"))
             .then((answer) => finish({ answer }))
             .catch((error) => finish(loader.signal.aborted ? { cancelled: true } : { error }));
           return loader;
         }, { overlay: true, overlayOptions: { anchor: "bottom-center", width: "60%", minWidth: 40, maxHeight: 8 } });
       } else {
         try {
-          result = { answer: await askBtw(ctx, config.btw.model, query, systemPrompt) };
+          result = { answer: await askBtw(ctx, config.btw.model, query, systemPrompt, undefined, (rec) => appendSecondaryUsage(pi, "plan", rec, "btw")) };
         } catch (error) {
           result = { error };
         }

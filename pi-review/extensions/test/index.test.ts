@@ -449,4 +449,29 @@ describe("review prompt builder and git evidence gate", () => {
     assert.equal(h.sent.length, 1, "review not stranded — listener's ok:false resolve drives the local fallback");
     assert.match(h.sent[0].content, /Inspect Git state with read-only tools/, "fallback prompt delivered");
   });
+
+  it("passes blockedKind: question when selecting review scope", async () => {
+    const h = harness(false);
+    let selectOpts: any;
+    h.ctx.hasUI = true;
+    h.ctx.ui.select = async (_title: string, _choices: string[], opts?: any) => {
+      selectOpts = opts;
+      return "Cancel";
+    };
+    await h.commands.review.handler("", h.ctx);
+    assert.deepEqual(selectOpts, { blockedKind: "question" });
+  });
+
+  it("before_agent_start handles custom-message events without crashing", async () => {
+    const h = harness(false);
+    await h.commands.review.handler("changes", h.ctx);
+    await flush();
+    const res = await h.handlers.before_agent_start[0]({
+      type: "before_agent_start",
+      messageType: "custom",
+      message: { role: "custom", customType: "trigger", content: "wake", display: false, timestamp: 0 },
+      systemPrompt: "Base",
+    }, h.ctx);
+    assert.match(res?.systemPrompt ?? "", /Read-only review mode/);
+  });
 });

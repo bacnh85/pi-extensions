@@ -15,7 +15,7 @@ import {
   type ExtensionAPI,
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { runIsolated } from "../lib/isolated-model";
+import { appendSecondaryUsage, runIsolated, type OnIsolatedUsage } from "../lib/isolated-model";
 
 const SYSTEM = `You are a context transfer assistant. Given a conversation history, the active plan/workflow state, and the user's goal for a new thread, generate a focused, self-contained prompt that:
 1. Summarizes relevant context (decisions made, approaches taken, key findings).
@@ -51,6 +51,7 @@ async function generateHandoff(
   goal: string,
   planContext: string,
   signal: AbortSignal,
+  onUsage?: OnIsolatedUsage,
 ): Promise<string> {
   const userText = [
     planContext ? `## Active pi-plan state\n${planContext}\n` : "",
@@ -61,7 +62,7 @@ async function generateHandoff(
   return runIsolated(ctx, undefined, {
     systemPrompt: SYSTEM,
     messages: [{ role: "user", content: [{ type: "text", text: userText }], timestamp: Date.now() }],
-  }, undefined, signal);
+  }, undefined, signal, undefined, onUsage);
 }
 
 export function registerHandoff(pi: ExtensionAPI, state: HandoffState): void {
@@ -84,7 +85,7 @@ export function registerHandoff(pi: ExtensionAPI, state: HandoffState): void {
         let finished = false;
         const finish = (next: HandoffResult) => { if (!finished) { finished = true; done(next); } };
         loader.onAbort = () => finish({ cancelled: true });
-        void generateHandoff(ctx, conversationText, goal, planContext, loader.signal)
+        void generateHandoff(ctx, conversationText, goal, planContext, loader.signal, (rec) => appendSecondaryUsage(pi, "plan", rec, "handoff"))
           .then((prompt) => finish({ prompt }))
           .catch((error) => finish(loader.signal.aborted ? { cancelled: true } : { error }));
         return loader;

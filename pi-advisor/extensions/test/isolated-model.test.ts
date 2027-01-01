@@ -256,3 +256,42 @@ describe("runIsolated thinking suffix", () => {
     assert.deepEqual(seen, [undefined]);
   });
 });
+
+describe("runIsolatedChain usage reporting", () => {
+  it("reports provider, model, and usage via onUsage when present", async () => {
+    const usage = { input: 100, output: 20, cacheRead: 10, cacheWrite: 0, totalTokens: 130, cost: { input: 0.001, output: 0.002, cacheRead: 0, cacheWrite: 0, total: 0.003 } };
+    const seen: unknown[] = [];
+    const provider: FakeProvider = () => ({
+      [Symbol.asyncIterator]() { return (async function* () { yield { type: "text_delta", delta: "hi" }; })(); },
+      async result() { return { stopReason: "stop", content: [{ type: "text", text: "hi" }], usage }; },
+    });
+    const result = await runIsolatedChain(
+      fakeCtx(provider) as never,
+      [MODEL],
+      { systemPrompt: "s", messages: [] },
+      undefined,
+      undefined,
+      undefined,
+      100,
+      (record) => seen.push(record),
+    );
+    assert.equal(result.text, "hi");
+    assert.deepEqual(seen, [{ provider: "fake", model: "timeout-model", usage }]);
+  });
+
+  it("does not call onUsage when result.usage is missing", async () => {
+    const seen: unknown[] = [];
+    const provider: FakeProvider = () => goodResponse("hi");
+    await runIsolatedChain(
+      fakeCtx(provider) as never,
+      [MODEL],
+      { systemPrompt: "s", messages: [] },
+      undefined,
+      undefined,
+      undefined,
+      100,
+      (record) => seen.push(record),
+    );
+    assert.deepEqual(seen, []);
+  });
+});
