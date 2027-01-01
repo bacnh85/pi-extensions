@@ -32,7 +32,7 @@
   {
     "name": "@bacnh85/pi-classifier",
     "dir": "pi-classifier",
-    "description": "System One decision models (TypeSafe Jev) for Pi — classify tool for typed probabilistic answers, an opt-in Jev-gated permission auto-approve hook for shell commands (static risky list first, never auto-denies, fails safe, observe mode), and a /classifier-config panel with decision-model discovery from the router."
+    "description": "System One decision models (TypeSafe Jev) for Pi — classify tool for typed probabilistic answers, a Jev-gated permission auto-approve hook for shell commands (default on, static risky list first, never auto-denies, fails safe, observe mode), and a /classifier-config panel with decision-model discovery from the router."
   },
   {
     "name": "@bacnh85/pi-commandcode",
@@ -127,7 +127,7 @@
   {
     "name": "@bacnh85/pi-selfskills",
     "dir": "pi-selfskills",
-    "description": "Pi extension for skill self-improvement — one skill_manage tool (list/read/patch/create/restore) to patch gaps in loaded skills and create new ones, with a writable-root allowlist, SDK validation, and content-addressed backups."
+    "description": "Pi extension for skill self-improvement — one skill_manage tool (list/read/patch/create/write/delete/restore) to patch gaps in loaded skills and create new ones, with a writable-root allowlist, SDK validation, and content-addressed backups."
   },
   {
     "name": "@bacnh85/pi-serena",
@@ -152,12 +152,12 @@
   {
     "name": "@bacnh85/pi-ux",
     "dir": "pi-ux",
-    "description": "Anti-slop UI/UX design discipline for your Pi agent — anchors a lintable DESIGN.md, runs deterministic slop-audit gates (APCA contrast + tokens + states + slop tells), works with text-only models, ships reference design-system presets."
+    "description": "Anti-slop UI/UX design discipline for your Pi agent — anchors a lintable DESIGN.md, derives a design direction (mood, type voice, color mood, signature), runs deterministic slop-audit gates (APCA contrast + tokens + states + slop tells), works with text-only models, ships reference design-system presets."
   },
   {
     "name": "@bacnh85/pi-web",
     "dir": "pi-web",
-    "description": "Pi extension for web search, page extraction, Firecrawl scraping/crawling, Crawl4AI headless browser crawling, Gemini web-tier research, free upstream image generation, and one-off gateway chat."
+    "description": "Pi extension for web search, page extraction, Firecrawl scraping/crawling, Crawl4AI headless browser crawling, real-browser interaction (trusted click/type/evaluate via CDP), Gemini web-tier research, free upstream image generation (Gemini/ChatGPT web/Z.ai), and one-off ChatGPT-web/gateway chat."
   },
   {
     "name": "@bacnh85/pi-windows-tools",

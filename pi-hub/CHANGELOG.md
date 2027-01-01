@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.13 - 2027-01-01
+
+- Catalog: synced 4 drifted descriptions in `catalog.json` with their
+  `package.json` files (`pi-classifier` default-on note, `pi-selfskills`
+  write/delete, `pi-ux` design direction, `pi-web` real-browser interaction
+  and providers).
+- README: added missing `pi-classifier` row to the curated catalog table and
+  aligned the `pi-selfskills`, `pi-ux`, and `pi-web` summaries.
+
 ## 0.1.12 - 2026-09-28
 
 - Fixed: non-interactive `add`/`remove`/`update` no longer die with a cryptic
