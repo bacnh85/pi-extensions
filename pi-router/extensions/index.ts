@@ -31,7 +31,7 @@ export default function (pi: ExtensionAPI) {
   // Uses the latest session ctx (ExtensionAPI carries no modelRegistry).
   // ponytail: 5-min tick + 15-min TTL constants, no env knob until asked.
   let lastCtx: ExtensionContext | undefined;
-  const periodicRefresh = setInterval(() => {
+  let periodicRefresh: ReturnType<typeof setInterval> | undefined = setInterval(() => {
     if (!lastCtx) return;
     void maybeRefreshCatalog(lastCtx).catch(() => { /* transient — next tick retries */ });
   }, 5 * 60_000);
@@ -41,7 +41,7 @@ export default function (pi: ExtensionAPI) {
     lastCtx = ctx;
     // Now ctx exists: trust-gate the repo scope. A trusted repo may add/override
     // the endpoint; an untrusted one is ignored (attacker-redirect guard).
-    const s = getSettings({ trustProject: ctx.isProjectTrusted?.() === true });
+    const s = getSettings({ trustProject: ctx.isProjectTrusted?.() === true, cwd: ctx.cwd });
     if (!s.baseUrl) {
       ctx.ui.notify(
         "router provider not configured — set `router.baseUrl` in ~/.pi/agent/settings.json (or ROUTER_BASE_URL), then /login router.",
@@ -69,7 +69,14 @@ export default function (pi: ExtensionAPI) {
   });
 
   // Stop the interval from refreshing with a dead session's registry after
-  // quit/reload/session replacement (review finding 4).
-  pi.on("session_shutdown", () => { lastCtx = undefined; });
+  // quit/reload/session replacement (review finding 4) and release the timer
+  // handle so /reload does not leak intervals.
+  pi.on("session_shutdown", () => {
+    lastCtx = undefined;
+    if (periodicRefresh) {
+      clearInterval(periodicRefresh);
+      periodicRefresh = undefined;
+    }
+  });
 }
 

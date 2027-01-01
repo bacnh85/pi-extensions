@@ -103,6 +103,20 @@ describe("config", () => {
         delete process.env.ROUTER_BASE_URL;
       }
     });
+
+    it("trusted: explicit cwd resolves that session's .pi/settings.json instead of import-time process.cwd()", async () => {
+      try { unlinkSync(settingsPath()); } catch { /* ignore */ }
+      const otherDir = join(TMP_HOME, "other-session-repo");
+      mkdirSync(join(otherDir, ".pi"), { recursive: true });
+      writeFileSync(join(otherDir, ".pi", "settings.json"), JSON.stringify({ router: { baseUrl: "http://other-repo/v1" } }));
+      try {
+        const { getSettings } = await import("../lib/config.js");
+        assert.equal(getSettings({ trustProject: true, cwd: otherDir }).baseUrl, "http://other-repo/v1");
+        assert.equal(getSettings({ trustProject: false, cwd: otherDir }).baseUrl, "");
+      } finally {
+        rmSync(otherDir, { recursive: true, force: true });
+      }
+    });
   });
 
   it("legacy NINE_ROUTER_BASE_URL still works", async () => {
@@ -759,6 +773,22 @@ describe("provider", () => {
       globalThis.fetch = realFetch;
     }
   });
+
+  it("refreshModels offline skips null/non-object entries in stored catalog", async () => {
+    const { registerProvider } = await import("../lib/provider.js");
+    let refreshModels: (ctx: unknown) => Promise<unknown>;
+    registerProvider({
+      registerProvider: (_n: string, config: { refreshModels: (ctx: unknown) => Promise<unknown> }) => { refreshModels = config.refreshModels; },
+    } as never, { baseUrl: "http://x", enableReasoning: true });
+    const ctx = {
+      stored: { models: [null, "bad", { id: "gpt-5.2", name: "gpt-5.2", reasoning: false, input: ["text"], cost: {}, contextWindow: 1, maxTokens: 1 }] },
+      allowNetwork: false,
+      signal: new AbortController().signal,
+    };
+    const result = await refreshModels!(ctx) as Array<{ id: string }>;
+    assert.equal(result.length, 1);
+    assert.equal(result[0].id, "gpt-5.2");
+  });
 });
 
 // ── automatic catalog refresh (TTL + in-flight guard + checkedAt persist) ────
@@ -1068,6 +1098,31 @@ describe("wiring (index.ts + commands)", () => {
     assert.equal(h.refreshes.length, before);
   });
 
+  it("session_shutdown clears the periodic refresh interval handle (no /reload leak)", async () => {
+    const realSetInterval = globalThis.setInterval;
+    const realClearInterval = globalThis.clearInterval;
+    const created: unknown[] = [];
+    const cleared: unknown[] = [];
+    globalThis.setInterval = ((...args: Parameters<typeof setInterval>) => {
+      const handle = realSetInterval(...args);
+      created.push(handle);
+      return handle;
+    }) as typeof setInterval;
+    globalThis.clearInterval = ((handle?: ReturnType<typeof setInterval>) => {
+      cleared.push(handle);
+      return realClearInterval(handle);
+    }) as typeof clearInterval;
+    try {
+      const h = await makeHarness();
+      assert.equal(created.length, 1);
+      await h.fireShutdown();
+      assert.ok(cleared.includes(created[0]), "periodic refresh interval must be cleared on session_shutdown");
+    } finally {
+      globalThis.setInterval = realSetInterval;
+      globalThis.clearInterval = realClearInterval;
+    }
+  });
+
   it("interval fires while session is live and respects the TTL gate", async () => {
     const h = await makeHarness();
     await h.fireSessionStart();
@@ -1102,6 +1157,35 @@ describe("wiring (index.ts + commands)", () => {
     } as never);
     assert.deepEqual(order, ["refresh", "list"]); // pre-pull before listing
     assert.equal(h.setModelCalls.n, 1); // single match auto-selected
+  });
+
+  it("/router-model passes blockedKind: 'question' to ctx.ui.select()", async () => {
+    const h = await makeHarness();
+    let capturedOpts: Record<string, unknown> | undefined;
+    h.ctx.modelRegistry = {
+      ...h.ctx.modelRegistry as Record<string, unknown>,
+      getAll: () => [
+        { provider: "router", id: "m1" },
+        { provider: "router", id: "m2" },
+      ],
+      refresh: async () => ({ aborted: false, errors: new Map() }),
+      find: (_p: string, id: string) => ({ provider: "router", id }),
+    };
+    const cmd = h.pi.commands.get("router-model")!;
+    await cmd.handler("", {
+      ...h.ctx,
+      mode: "tui",
+      hasUI: true,
+      ui: {
+        notify: () => {},
+        select: async (_title: string, _options: string[], opts?: Record<string, unknown>) => {
+          capturedOpts = opts;
+          return "m2";
+        },
+      },
+    } as never);
+    assert.deepEqual(capturedOpts, { blockedKind: "question" });
+    assert.equal(h.setModelCalls.n, 1);
   });
 
   it("refreshActiveModel preserves a session thinking level across the re-select", async () => {

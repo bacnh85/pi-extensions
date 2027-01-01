@@ -133,11 +133,11 @@ export function getApiKey(s = getClassifierSettings()) {
 }
 
 function sameHost(a, b) {
-  const host = (u) => {
-    try { return new URL(u).host; } catch { return ""; }
+  const origin = (u) => {
+    try { return new URL(u).origin; } catch { return ""; }
   };
-  const ha = host(a);
-  return ha !== "" && ha === host(b);
+  const oa = origin(a);
+  return oa !== "" && oa !== "null" && oa === origin(b);
 }
 
 function readRouterBaseUrl(dir) {
@@ -219,8 +219,9 @@ export async function listDecisionModels({ baseUrl, apiKey }) {
 }
 
 /** Ask Jev `questions` about `state`. Single attempt, 8s timeout — any
- *  failure throws and the caller falls back. Exported for tests. */
-export async function classify({ baseUrl, model, apiKey, signal }, state, questions) {
+ *  failure throws and the caller falls back. Optional `onUsage` receives raw
+ *  `body.usage` when present. Exported for tests. */
+export async function classify({ baseUrl, model, apiKey, signal, onUsage }, state, questions) {
   if (!baseUrl) throw new Error("classifier baseUrl not configured");
   if (!apiKey) throw new Error("classifier API key not configured (CLASSIFIER_API_KEY or auth.json classifier.key)");
   const ac = new AbortController();
@@ -240,11 +241,38 @@ export async function classify({ baseUrl, model, apiKey, signal }, state, questi
     if (!body.answers || typeof body.answers !== "object") {
       throw new Error("classifier response missing answers");
     }
+    if (typeof onUsage === "function" && body.usage && typeof body.usage === "object") {
+      try { onUsage(body.usage); } catch { /* usage reporting must never break classify */ }
+    }
     return body.answers;
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
   }
+}
+
+function appendClassifierUsage(pi, settings, rawUsage, note) {
+  if (typeof pi?.appendUsage !== "function" || !rawUsage || typeof rawUsage !== "object") return;
+  const tok = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+  if (rawUsage.input_tokens === undefined && rawUsage.output_tokens === undefined) return;
+  const input = tok(rawUsage.input_tokens);
+  const output = tok(rawUsage.output_tokens);
+  try {
+    pi.appendUsage({
+      kind: "classifier",
+      provider: "classifier",
+      model: settings.model,
+      usage: {
+        input,
+        output,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: input + output,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      ...(note ? { note } : {}),
+    });
+  } catch { /* best-effort usage reporting */ }
 }
 
 /** Read a noul probability. Malformed/missing/out-of-range → NaN → fail-safe. */
@@ -396,7 +424,11 @@ export default function (pi) {
         }
         qs[q.id] = { type: q.type, instructions: q.instructions, ...(criteria !== undefined ? { criteria } : {}) };
       }
-      const answers = await classify({ ...s, apiKey: getApiKey(s), signal }, params.state, qs);
+      const answers = await classify(
+        { ...s, apiKey: getApiKey(s), signal, onUsage: (u) => appendClassifierUsage(pi, s, u, "classify") },
+        params.state,
+        qs,
+      );
       return {
         content: [{ type: "text", text: JSON.stringify(answers, null, 2) }],
         details: { answers },
@@ -457,7 +489,11 @@ export default function (pi) {
       };
       const started = Date.now();
       try {
-        const answers = await classify({ ...s, apiKey }, state, questions);
+        const answers = await classify(
+          { ...s, apiKey, onUsage: (u) => appendClassifierUsage(pi, s, u, "permission") },
+          state,
+          questions,
+        );
         const rev = noul(answers, "reversible");
         const serves = state.task ? noul(answers, "serves_task") : rev; // no task → reversibility only
         const ok = rev >= s.permission.threshold && serves >= s.permission.threshold;
