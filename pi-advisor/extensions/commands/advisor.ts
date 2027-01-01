@@ -116,7 +116,17 @@ export function registerAdvisor(pi: ExtensionAPI, state: AdvisorState): void {
         if (forAttempt !== attempt) { attempt = forAttempt; output = ""; }
         output += delta;
         onUpdate?.({ content: [{ type: "text", text: output }], details: { models } });
-      }, signal);
+      }, signal, undefined, undefined, (usageRecord) => {
+        if (typeof pi.appendUsage === "function") {
+          pi.appendUsage({
+            kind: "advisor",
+            provider: usageRecord.provider,
+            model: usageRecord.model,
+            usage: usageRecord.usage,
+            note: "consult",
+          });
+        }
+      });
       return {
         content: [{ type: "text", text: `Advice from ${result.model}:\n${result.text}` }],
         details: { models, served: result.model },

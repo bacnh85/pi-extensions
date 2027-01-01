@@ -1,3 +1,11 @@
+## 0.16.8 (2027-01-01)
+
+- Widened `@earendil-works/pi-ai`/`pi-coding-agent`/`pi-tui` peerDependency caps from `<1.2.0` to `<1.13.0` (floors unchanged); bumped devDependencies to `^1.12.0` and refreshed lockfile.
+- Passed explicit `blockedKind` (Pi 1.6.1+) on dialogs: `"permission"` for plan approval prompts, `/plan-approve`, and rewind confirmation; `"question"` for `ask_user_question`, `/rewind` pickers, and model picker overlay (`blocked`).
+- Added feature-detected `pi.appendUsage()` reporting (Pi 1.8.0+) for secondary isolated model calls in `/btw`, `/goal`, `/handoff`, and `/specs`.
+- Hardened `session_shutdown` to clear `modelRetryTimer`, reset `pendingModelApply`, abort `flowController`, and clear `reviewTimer` on teardown/reload.
+- Added regression test confirming `before_agent_start` handles Pi 1.12 custom-message events (`messageType: "custom"`) safely.
+
 ## 0.16.7 (2026-10-10)
 
 - Widened `@earendil-works/pi-ai`/`pi-coding-agent`/`pi-tui` peerDependency caps from `<1.0.0` to `<1.2.0` (floors unchanged); bumped devDependencies to `^1.1.0`. Verified against Pi SDK 1.1.0.

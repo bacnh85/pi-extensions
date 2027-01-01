@@ -233,7 +233,7 @@ function relativeToCwd(cwd: string, absolutePath: string): string {
  * Returns undefined (allow) or a block reason string.
  */
 async function planApprovalPrompt(
-  ctx: { hasUI?: boolean; ui?: { select: (t: string, o: string[]) => Promise<string | undefined> } },
+  ctx: { hasUI?: boolean; ui?: { select: (t: string, o: string[], opts?: { blockedKind?: "permission" | "question" }) => Promise<string | undefined> } },
   title: string,
   detail: string,
   remember: (key: string) => void,
@@ -242,6 +242,7 @@ async function planApprovalPrompt(
   const choice = await ctx.ui!.select(
     `${title}\n\n${detail}`,
     ["Allow once", "Allow for this session", "Deny"],
+    { blockedKind: "permission" },
   );
   if (choice === "Allow for this session") {
     remember(rememberKey);
@@ -1044,7 +1045,7 @@ export default function piPlanExtension(pi: ExtensionAPI): void {
 
   async function rewindFlow(ctx: ExtensionContext): Promise<void> {
     if (!flow) return ctx.ui.notify("No rewind checkpoint is available.", "warning");
-    if (ctx.hasUI && !await ctx.ui.confirm("Rewind workflow?", "Current changes will be stashed, then the workflow baseline restored.")) return;
+    if (ctx.hasUI && !await ctx.ui.confirm("Rewind workflow?", "Current changes will be stashed, then the workflow baseline restored.", { blockedKind: "permission" })) return;
     const activeFlow = flow;
     const result = await withFileMutationQueue(path.join(ctx.cwd, ".git", "pi-plan-rewind"), () => rewindToFlowBaseline(ctx.cwd, activeFlow));
     flow = undefined;
@@ -1064,14 +1065,14 @@ export default function piPlanExtension(pi: ExtensionAPI): void {
       return;
     }
     const labels = available.map(checkpointLabel);
-    const selected = await ctx.ui.select("Rewind to prompt:", flow ? ["Workflow baseline", ...labels] : labels);
+    const selected = await ctx.ui.select("Rewind to prompt:", flow ? ["Workflow baseline", ...labels] : labels, { blockedKind: "question" });
     if (selected === "Workflow baseline") {
       try { await rewindFlow(ctx); } catch (error) { ctx.ui.notify(`Rewind failed: ${String(error)}`, "error"); }
       return;
     }
     const checkpoint = selected === undefined ? undefined : available[labels.indexOf(selected)];
     if (!checkpoint) return;
-    const action = await ctx.ui.select("Rewind action:", ["Restore conversation", "Restore code", "Restore code and conversation"]);
+    const action = await ctx.ui.select("Rewind action:", ["Restore conversation", "Restore code", "Restore code and conversation"], { blockedKind: "question" });
     if (!action) return;
     try {
       if (action === "Restore code and conversation") await validateRewindCheckpoint(ctx.cwd, checkpoint);
@@ -1591,7 +1592,7 @@ export default function piPlanExtension(pi: ExtensionAPI): void {
       const newChoice = `Clear context and implement · ${formatShortContextUsage(ctx)}`;
       const flowChoice = "Implement, verify, and review · fresh context";
       const stayChoice = "Stay in Plan mode";
-      const choice = await ctx.ui.select("Implement this plan?", [currentChoice, newChoice, flowChoice, stayChoice]);
+      const choice = await ctx.ui.select("Implement this plan?", [currentChoice, newChoice, flowChoice, stayChoice], { blockedKind: "permission" });
       if (!choice || choice === stayChoice) return;
       mode = choice === currentChoice ? "current" : choice === newChoice ? "new" : "flow";
     }
@@ -1855,6 +1856,7 @@ export default function piPlanExtension(pi: ExtensionAPI): void {
     const choice = await ctx.ui.select(
       typedParams.question,
       allowOther ? [...displayLabels, otherLabel] : displayLabels,
+      { blockedKind: "question" },
     );
     if (!choice) {
       return {
@@ -1989,6 +1991,7 @@ export default function piPlanExtension(pi: ExtensionAPI): void {
     },
     sendUserMessage: (content, options) => pi.sendUserMessage(content, options),
     sendMessage: (message) => pi.sendMessage(message),
+    appendUsage: (record) => { if (typeof pi.appendUsage === "function") pi.appendUsage(record); },
   };
   registerGoal(pi, goalAccessors);
   registerBtw(pi);
@@ -2386,8 +2389,14 @@ export default function piPlanExtension(pi: ExtensionAPI): void {
   });
 
   pi.on("session_shutdown", async () => {
-    await removeLease(process.pid, getAgentDir());
+    if (modelRetryTimer) { clearTimeout(modelRetryTimer); modelRetryTimer = undefined; }
+    pendingModelApply = false;
+    flowController?.abort();
+    flowController = undefined;
+    if (reviewTimer) { clearTimeout(reviewTimer); reviewTimer = undefined; }
     isolationController?.abort();
+    isolationController = undefined;
+    await removeLease(process.pid, getAgentDir());
   });
 
   /** Workspace collision check for autonomous flows. Returns the conflicts

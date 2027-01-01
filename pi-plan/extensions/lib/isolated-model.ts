@@ -1,6 +1,26 @@
+import type { Usage } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/compat";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { parseModel } from "./utility-config";
+
+export interface IsolatedUsageRecord {
+  provider: string;
+  model: string;
+  usage: Usage;
+}
+
+export type OnIsolatedUsage = (record: IsolatedUsageRecord) => void;
+
+export function appendSecondaryUsage(
+  pi: ExtensionAPI,
+  kind: string,
+  record: IsolatedUsageRecord,
+  note?: string,
+): void {
+  if (typeof pi.appendUsage === "function") {
+    pi.appendUsage({ kind, provider: record.provider, model: record.model, usage: record.usage, ...(note ? { note } : {}) });
+  }
+}
 
 export interface IsolatedContext {
   systemPrompt: string;
@@ -34,6 +54,7 @@ export async function runIsolated(
   onDelta?: (delta: string) => void,
   signal?: AbortSignal,
   reasoning?: string,
+  onUsage?: OnIsolatedUsage,
 ): Promise<string> {
   const parsed = modelId ? parseModel(modelId) : undefined;
   if (modelId && !parsed) throw new Error(`Invalid model: ${modelId}`);
@@ -57,5 +78,8 @@ export async function runIsolated(
   for await (const event of response) if (event.type === "text_delta") onDelta?.(event.delta);
   const result = await response.result();
   if (result.stopReason !== "stop") throw new Error(result.errorMessage ?? `Model stopped: ${result.stopReason}`);
+  if (result.usage && onUsage) {
+    onUsage({ provider: model.provider, model: model.id, usage: result.usage });
+  }
   return text(result);
 }

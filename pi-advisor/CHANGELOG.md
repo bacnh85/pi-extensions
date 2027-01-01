@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.10 (2027-01-01)
+
+- Widened `@earendil-works/pi-ai`/`pi-coding-agent`/`pi-tui` peerDependency caps from `<1.2.0` to `<1.13.0` (floors unchanged); bumped devDependencies to `^1.12.0` and refreshed lockfile.
+- Added feature-detected `pi.appendUsage()` reporting (Pi 1.8.0+) for secondary advisor calls: background watch reviews (`note: "watch"`) and on-demand `advisor` tool consults (`note: "consult"`). Skipped cleanly on older Pi hosts without `appendUsage`.
+- Added regression test confirming `before_agent_start` handles Pi 1.12 custom-message events (`messageType: "custom"`) without crashing while preserving system-prompt injection.
+
 ## 0.3.9 (2026-10-10)
 
 - Widened `@earendil-works/pi-ai`/`pi-coding-agent`/`pi-tui` peerDependency caps from `<1.0.0` to `<1.2.0` (floors unchanged); bumped devDependencies to `^1.1.0`. Verified against Pi SDK 1.1.0.

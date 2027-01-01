@@ -1,3 +1,11 @@
+## 0.23.4 (2027-01-01)
+
+- Widened `@earendil-works/pi-agent-core`/`pi-ai`/`pi-coding-agent`/`pi-tui` peerDependency caps from `<1.2.0` to `<1.13.0` (floors unchanged); bumped devDependencies to `^1.12.0` and refreshed lockfile.
+- Fixed Pi 1.12.0 typecheck breaks: replaced `pi-ai`'s `StringEnum` (which now returns `@earendil-works/pi-schema`'s `Schema<T>`, widening to `unknown` under TypeBox `Static<T>`) with a local `Type.Unsafe` string-enum helper preserving Google-compatible `{ type: "string", enum: [...] }` schemas; updated `renderLines` test helper to return `readonly string[]`.
+- Added feature-detected `pi.appendUsage()` reporting (Pi 1.8.0+) for isolated in-process subagent runs across single, parallel, chain, background/auto-review, and `pi-subagent:run` service paths (skipping `herdr` panes and zero-usage results).
+- Passed explicit `blockedKind: "permission"` on the project-local agent approval prompt.
+- Added regression test confirming `before_agent_start` handles Pi 1.12 custom-message events (`messageType: "custom"`) safely.
+
 ## 0.23.3 (2026-10-10)
 
 - Widened `pi-agent-core`/`pi-ai`/`pi-coding-agent`/`pi-tui` peerDependency caps to `<1.2.0` (floors unchanged; `pi-agent-core` was stale at `<0.88.0`); bumped devDependencies to `^1.1.0`. Verified against Pi SDK 1.1.0: faux-provider test imports moved from a nested SDK path to the public `@earendil-works/pi-ai/providers/faux` export (npm no longer nests pi-ai under the SDK).

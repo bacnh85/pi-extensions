@@ -129,6 +129,7 @@ export default function piAdvisor(pi: ExtensionAPI): void {
       sendUserMessage: (content, options) => { if (live()) pi.sendUserMessage(content, options); },
       appendEntry: (customType, data) => { if (live()) pi.appendEntry(customType, data); },
       notify: (message) => { if (live()) ctx.ui.notify(message, "error"); },
+      appendUsage: (record) => { if (live() && typeof pi.appendUsage === "function") pi.appendUsage(record); },
     }, testIsolated).catch((err) => { if (live()) ctx.ui.notify(`Advisor review failed: ${String(err)}`, "error"); });
   });
 

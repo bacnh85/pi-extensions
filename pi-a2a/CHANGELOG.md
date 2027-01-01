@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.3] - 2027-01-01
+
+### Changed
+
+- Bumped `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` devDependencies to `^1.12.0` and refreshed lockfile; peerDependencies remain `*`. Verified clean typecheck and full test suite on Pi SDK 1.12.0 (no source changes required).
+
 ## [0.9.2] - 2026-12-03
 
 ### Added

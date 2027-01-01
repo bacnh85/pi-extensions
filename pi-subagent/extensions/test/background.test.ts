@@ -200,4 +200,39 @@ describe("task control", () => {
     assert.equal(task!.status, "completed", "delivery failure must not flip status to failed");
     clearBackgroundTasks();
   });
+
+  it("records subagent usage via pi.appendUsage when present and skips when absent", async () => {
+    const usageCalls: unknown[] = [];
+    const { runOne } = makeFakeRunOne({
+      delayMs: 10,
+      result: { model: "anthropic/claude-haiku-4-5" },
+    });
+    const store = new ThreadStore();
+    const pi = {
+      sendMessage: () => {},
+      appendUsage: (rec: unknown) => usageCalls.push(rec),
+    } as unknown as ExtensionAPI;
+    const ctx = { mode: "non-tui", cwd: process.cwd() } as unknown as ExtensionContext;
+    startBackgroundTask({
+      agent: "scout",
+      task: "find auth",
+      deps: { pi, ctx, runOne, threadStore: store as unknown as typeof import("../threads.ts").threadStore },
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(usageCalls.length, 1);
+    assert.deepEqual(usageCalls[0], {
+      kind: "subagent",
+      provider: "anthropic",
+      model: "claude-haiku-4-5",
+      usage: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0, totalTokens: 3, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.001 } },
+      note: "scout",
+    });
+
+    // Without pi.appendUsage (older Pi 1.0-1.7)
+    const { deps: olderDeps, sentMessages } = makeFakeDeps(runOne);
+    startBackgroundTask({ agent: "scout", task: "find auth again", deps: olderDeps });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(sentMessages.length, 1);
+    clearBackgroundTasks();
+  });
 });

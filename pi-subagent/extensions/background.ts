@@ -12,7 +12,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { CONFIG_DIR_NAME } from "@earendil-works/pi-coding-agent";
 import { join } from "node:path";
 import type { SubAgentResult, SubAgentProgress } from "./runner.ts";
-import { isFailedResult, getResultOutput, getFinalOutput, formatPatchBlock } from "./runner.ts";
+import { isFailedResult, getResultOutput, getFinalOutput, formatPatchBlock, recordSubagentUsage } from "./runner.ts";
 import type { threadStore as ThreadStoreType } from "./threads.ts";
 import type { AgentScope } from "./agents.ts";
 import { parseStructuredResult } from "./result.ts";
@@ -221,6 +221,11 @@ export function startBackgroundTask(input: StartBackgroundInput): StartBackgroun
         });
       } catch {
         /* thread store unavailable — non-fatal; status/history already set */
+      }
+      try {
+        recordSubagentUsage(deps.pi, result, bgTask.agent);
+      } catch {
+        /* usage reporting is best-effort */
       }
       recordHistory(bgTask, result, deps);
       // Delivery failure must NOT cascade into .catch: the task genuinely

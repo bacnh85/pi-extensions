@@ -1,6 +1,15 @@
+import type { Usage } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { parseModel, splitThinkingSuffix } from "./config";
+
+export interface IsolatedUsageRecord {
+  provider: string;
+  model: string;
+  usage: Usage;
+}
+
+export type OnIsolatedUsage = (record: IsolatedUsageRecord) => void;
 
 export interface IsolatedContext {
   systemPrompt: string;
@@ -36,6 +45,7 @@ export async function runIsolated(
   reasoning?: string,
   /** Progress hook — every stream event (incl. non-text deltas) resets the caller's idle deadline. */
   onEvent?: () => void,
+  onUsage?: OnIsolatedUsage,
 ): Promise<string> {
   // A trailing `:level` on the chain entry pins thinking for this candidate;
   // `:off` and no suffix fall back to the chain-wide reasoning (or the
@@ -67,6 +77,9 @@ export async function runIsolated(
   }
   const result = await response.result();
   if (result.stopReason !== "stop") throw new Error(result.errorMessage ?? `Model stopped: ${result.stopReason}`);
+  if (result.usage && onUsage) {
+    onUsage({ provider: model.provider, model: model.id, usage: result.usage });
+  }
   return text(result);
 }
 
@@ -117,13 +130,14 @@ export async function runIsolatedChain(
   reasoning?: string,
   // ponytail: test seam — production callers use the 90s default
   timeoutMs: number = CANDIDATE_TIMEOUT_MS,
+  onUsage?: OnIsolatedUsage,
 ): Promise<{ text: string; model: string }> {
   let lastError: unknown;
   for (const [attempt, modelId] of models.entries()) {
     if (signal?.aborted) throw new Error("Advisor call aborted");
     const idle = idleSignal(signal, timeoutMs);
     try {
-      return { text: await runIsolated(ctx, modelId, context, (delta) => onDelta?.(delta, attempt), idle.signal, reasoning, idle.touch), model: modelId };
+      return { text: await runIsolated(ctx, modelId, context, (delta) => onDelta?.(delta, attempt), idle.signal, reasoning, idle.touch, onUsage), model: modelId };
     } catch (error) {
       // An abort is a caller decision, not a dead model — do not fall through.
       if (signal?.aborted) throw error;

@@ -43,5 +43,5 @@ export async function chooseModel(ctx: ExtensionContext, currentRef?: string, hi
   return ctx.ui.custom((tui, _theme, _keybindings, done) => new ModelSelectorComponent(
     tui, current, runtime as any, [],
     (model) => done(modelRef(model)), () => done(undefined), hint,
-  ));
+  ), { blocked: { kind: "question", message: hint ? `Select model (${hint})` : "Select model" } });
 }
