@@ -255,6 +255,7 @@ describe("content format round-trip", () => {
 describe("Munin backend (mocked)", () => {
   let saved: Record<string, string | undefined>;
   let cwd: string;
+  let agentDir: string;
   let originalStore: typeof MuninClient.prototype.store;
   let originalInvoke: typeof MuninClient.prototype.invoke;
   let originalRecent: any;
@@ -264,6 +265,8 @@ describe("Munin backend (mocked)", () => {
   beforeEach(() => {
     saved = saveEnv();
     cwd = tmpCwd();
+    agentDir = tmpCwd();
+    process.env.PI_CODING_AGENT_DIR = agentDir;
     process.env.MUNIN_API_KEY = "test-key";
     process.env.MUNIN_PROJECT = "test-project";
     storeCalls.length = 0;
@@ -285,6 +288,7 @@ describe("Munin backend (mocked)", () => {
     (MuninClient.prototype as any).invoke = originalInvoke;
     (MuninClient.prototype as any).recent = originalRecent;
     restoreEnv(saved);
+    rmSync(agentDir, { recursive: true, force: true });
     rmSync(cwd, { recursive: true, force: true });
   });
 
