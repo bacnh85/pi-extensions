@@ -1,6 +1,7 @@
 {
-  "$schema": "https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/src/modes/interactive/theme/theme-schema.json",
+  "$schema": "https://pi.dev/schemas/theme.schema.json",
   "name": "pi-catppuccin-mocha",
+  "appearance": "dark",
   "vars": {
     "rosewater": "#F5E0DC",
     "flamingo": "#F2CDCD",

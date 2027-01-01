@@ -20,8 +20,10 @@
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Input, truncateToWidth } from "@earendil-works/pi-tui";
+import * as tui from "@earendil-works/pi-tui";
 import type { Component, KeybindingsManager } from "@earendil-works/pi-tui";
+
+const { Input, truncateToWidth } = tui;
 
 // ---------------------------------------------------------------------------
 // Row model
@@ -216,6 +218,8 @@ export function openConfigPanel<T>(opts: ConfigPanelOpts<T>): Promise<void> {
       }
     };
     return model;
+  }, {
+    blocked: { kind: "question", message: title ?? "Configuration" },
   });
 }
 
@@ -285,6 +289,17 @@ export function joinCompletion(raw: string, itemValue: string, cursor?: number):
   return `${head}, ${itemValue}${after}`;
 }
 
+/** Extract printable text for type-to-search, including encoded keypresses. */
+export function printableText(data: string): string | undefined {
+  if (data.length === 0) return undefined;
+  // ponytail: Pi <1.8 has no decoder; retain its existing escape handling.
+  if (data.startsWith("\u001b")) return tui.isKeyRelease?.(data) ? undefined : tui.decodePrintableKey?.(data);
+  // Keep plain and multi-character input unchanged, except bare control codes.
+  if (data.length === 1 && data.charCodeAt(0) < 0x20) return undefined;
+  if (data.charCodeAt(0) === 0x7f) return undefined;
+  return data;
+}
+
 // ---------------------------------------------------------------------------
 // Component implementation
 // ---------------------------------------------------------------------------
@@ -323,9 +338,8 @@ export class ConfigPanelModel implements Component {
   private title: string;
   private flat: PanelRow[] = [];
   private selected = 0;
-  private scroll = 0; // first visible row index
   private editing: PanelRow | null = null;
-  private input: Input | null = null;
+  private input: tui.Input | null = null;
   /** Live suggestion list while editing a row that has completions. */
   private suggestions: PanelCompletionItem[] = [];
   private lastFilteredValue: string | null = null;
@@ -444,7 +458,6 @@ export class ConfigPanelModel implements Component {
 
     const visibleStart = groupStarts[first]!;
     const visibleEnd = groupStarts[last + 1] ?? total;
-    this.scroll = visibleStart;
 
     // Render the visible groups with correct absolute indices.
     for (let i = first; i <= last && i < this.groups.length; i++) {
@@ -513,6 +526,8 @@ export class ConfigPanelModel implements Component {
   }
 
   handleInput(data: string): void {
+    // Ignore Kitty key-release events when delivered directly to the component.
+    if (tui.isKeyRelease?.(data)) return;
     // While editing or prompting, route ALL keys to the inline input — except
     // suggestion navigation (↑/↓), pick (Tab or Enter), and list dismiss
     // (Esc) while a completion list is up. Enter PICKS the highlighted item
