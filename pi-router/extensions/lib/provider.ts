@@ -112,6 +112,9 @@ export function registerProvider(pi: ExtensionAPI, settings: RouterSettings): vo
         // VISION_OVERRIDES/VISION_DOWNGRADES) and old caches froze it verbatim.
         return stored?.length
           ? (stored
+              // Drop null/non-object entries from a hand-edited/corrupt store
+              // so startup doesn't throw TypeError on m.id.
+              .filter((m): m is NonNullable<typeof m> => m !== null && typeof m === "object")
               // Array.isArray guards legacy/malformed store entries (treated as text-only).
               .map((m) => ({ ...m, input: resolveVision(m.id, Array.isArray(m.input) && m.input.includes("image")) ? ["text", "image"] : ["text"] }) as PiModel)
               .map((m) => applyReasoning(m, settings.enableReasoning)) as unknown as ProviderModelConfig[])

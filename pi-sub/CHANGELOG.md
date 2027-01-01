@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.56 (2027-01-01)
+
+- Widened `@earendil-works/pi-coding-agent` peerDependency cap from `<1.2.0` to `<1.13.0` (floor unchanged) and bumped SDK devDependency to `^1.12.0`.
+- Added `tsconfig.json`, `typescript` / `@types/node` devDependencies, and `"typecheck": "tsc --noEmit"` script; fixed test-only strict type annotations in `context.test.ts` and `stale-ctx-regression.test.ts`. Verified against Pi SDK 1.12.0.
+
 ## 0.1.55 (2026-10-10)
 
 - Widened `@earendil-works/pi-coding-agent` peerDependency cap from `<1.0.0` to `<1.2.0` (floor unchanged); added SDK devDependency `^1.1.0` so tests run against the current SDK. Verified against Pi SDK 1.1.0.

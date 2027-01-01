@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.4 - 2027-01-01
+
+- Feature: report secondary classifier call usage via feature-detected `pi.appendUsage()` (`kind: "classifier"`, `note: "classify"` / `"permission"`) when the host supports it (Pi ≥1.8.0). `classify()` accepts an optional `onUsage` callback while keeping its `body.answers` return value unchanged.
+- Security: `sameHost()` now compares URL `origin` (scheme + host + port) instead of `host`, preventing silent `router` API key reuse across an `https://` → `http://` downgrade on the same host.
+- Bumped `@earendil-works/pi-coding-agent` devDependency from `^1.1.0` to `^1.12.0` and refreshed `package-lock.json`.
+
 ## 0.2.3 - 2026-09-30
 
 - Fix: the `classify` tool now registers with real TypeBox schemas. The old `require("@earendil-works/pi-ai").Type` fallback ran inside an ESM file, so it always threw and the degraded plain-object schema was silently used. `Type` is now statically imported from `typebox` (added as a peerDependency, matching every other package here). Verified against Pi SDK 0.99.2.

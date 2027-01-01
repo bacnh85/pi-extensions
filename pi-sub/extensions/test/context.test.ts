@@ -36,7 +36,7 @@ function fixtureCtx(overrides: Partial<ContextBreakdownInput["ctx"]> = {}): Cont
     getActiveTools: () => ["read", "web_search"],
     sessionManager: { buildSessionProjection: () => ({ messages }) as never },
     ...overrides,
-  };
+  } as ContextBreakdownInput["ctx"];
 }
 
 function fixtureInput(overrides: Partial<ContextBreakdownInput> = {}): ContextBreakdownInput {

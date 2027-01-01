@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.4 (2027-01-01)
+
+### Added
+
+- `/router-model` passes `{ blockedKind: "question" }` to `ctx.ui.select()` (Pi ≥1.6.1 OSC 7501 status; type-safe on 0.99.x–1.12.0).
+
+### Fixed
+
+- `session_shutdown` now clears the periodic catalog refresh interval handle (backported from `ceulen`), preventing leaked intervals on `/reload`.
+- `getSettings({ trustProject, cwd })` resolves `.pi/settings.json` per session `cwd` instead of an import-time `process.cwd()` snapshot, and `session_start` passes `ctx.cwd` (backported from `ceulen`).
+- Offline `refreshModels` skips `null`/non-object entries in `models-store.json` instead of throwing `TypeError` on startup (backported from `ceulen`).
+
 ## 1.2.3 (2026-09-28)
 
 ### Changed
