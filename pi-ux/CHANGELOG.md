@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.7] - 2027-01-01
+
+### Fixed
+
+- Hardened `writeDefaultMode` to write atomically (temp file + rename) instead of overwriting `config.json` in place.
+
 ## [0.6.6] - 2026-09-28
 
 ### Fixed

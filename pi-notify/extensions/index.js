@@ -158,6 +158,12 @@ function notifyOSC99(title, body) {
   } catch { /* best-effort */ }
 }
 
+/** Build notify-send argv with `--` so model-controlled titles starting with
+ *  `-` cannot inject CLI options. Exported for testing. */
+export function buildNotifySendArgs(title, body) {
+  return ["--", title, body];
+}
+
 /**
  * Fire a desktop notification. Exported (curried) for testing with a backend
  * override so tests never spawn real processes.
@@ -171,7 +177,7 @@ export function notify(title, body, backend = detectBackend()) {
       run("powershell.exe", ["-NoProfile", "-Command", toastScript(title, body)]);
       return;
     case "linux":
-      run("notify-send", [title, body]);
+      run("notify-send", buildNotifySendArgs(title, body));
       return;
     case "terminal":
       if (process.env.KITTY_WINDOW_ID) notifyOSC99(title, body);

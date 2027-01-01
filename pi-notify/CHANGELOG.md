@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.10 (2027-01-01)
+
+- Security (backport from `ceulen` `b9afd84`): `notify-send` now separates options with `--` via exported `buildNotifySendArgs(title, body)` so leading-dash prompt titles cannot inject CLI flags.
+
 ## 0.1.9 - 2026-09-30
 
 - A parsed-but-wrong-shape settings file now warns and continues to the next settings location (pattern ported from pi-references 0.1.8) instead of being silently skipped.

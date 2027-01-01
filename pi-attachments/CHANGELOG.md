@@ -1,3 +1,9 @@
+## 0.3.12 (2027-01-01)
+
+- Widened `@earendil-works/pi-coding-agent` peerDependency cap from `<1.2.0` to `<1.13.0` (floor unchanged); bumped `@earendil-works/pi-*` devDependencies to `^1.12.0`. Verified against Pi SDK 1.12.0.
+- Fixed: registered `session_shutdown` handler to dispose the `ui.onTerminalInput` listener cleanly on `/reload`.
+- Tests: added regression coverage for `session_shutdown` teardown and Pi 1.11 leading-`@` path preservation (`@types/global.d.ts`).
+
 ## 0.3.11 (2026-10-10)
 
 - Widened `@earendil-works/pi-coding-agent` peerDependency cap from `<1.0.0` to `<1.2.0` (floor unchanged); bumped devDependencies to `^1.1.0`. Verified against Pi SDK 1.1.0.

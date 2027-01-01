@@ -121,7 +121,9 @@ function writeDefaultMode(mode) {
 
   const configPath = getConfigPath();
   fs.mkdirSync(path.dirname(configPath), { recursive: true });
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf8');
+  const tmpPath = `${configPath}.tmp-${process.pid}`;
+  fs.writeFileSync(tmpPath, JSON.stringify(config, null, 2), 'utf8');
+  fs.renameSync(tmpPath, configPath);
   configCache = { path: null, mtimeMs: -1, size: -1, config: {} }; // force re-read
   return normalized;
 }

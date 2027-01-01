@@ -472,6 +472,7 @@ export default function permissionExtension(pi) {
       const choice = await ctx.ui.select(
         `Permission required (${matchedRule}):\n\n  ${describe(toolName, input)}`,
         options,
+        { blockedKind: "permission" },
       );
       if (choice === "Allow for this session") {
         promoteToSessionAllow(toolName, subject);
