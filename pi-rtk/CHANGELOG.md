@@ -2,6 +2,10 @@
 
 All notable changes to `pi-rtk` will be documented in this file.
 
+## [0.2.9] - 2027-01-01
+
+- Pi 1.12 compatibility: bump `@earendil-works/pi-coding-agent` devDependency to `^1.12.0` (keeping `*` peer dependency), refresh lockfile, and verify `npm test`, `npm run typecheck`, and `npm pack --dry-run`.
+
 ## [0.2.8] - 2026-09-28
 
 - Prompt truth: the `before_agent_start` note ("Your bash commands are

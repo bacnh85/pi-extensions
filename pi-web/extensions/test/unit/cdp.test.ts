@@ -347,7 +347,7 @@ describe("runInteraction (fake CDP server)", () => {
           exceptionDetails: { text: "Uncaught", exception: { description: "Error: target crashed" } },
         });
       }
-      realOnSend(frame);
+      realOnSend?.(frame);
     };
     const result = await runInteraction({
       url: "http://localhost:3000/",

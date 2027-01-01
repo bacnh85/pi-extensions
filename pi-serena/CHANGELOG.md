@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.2 (2027-01-01)
+
+- Security fix: enforce fail-closed project trust checks (`extensions/lib/trust.ts`, matching Pi's `ProjectTrustStore` and `ceulen`'s `settings-io.ts`) before loading repo-local `.env.local`/`.env` in `loadDotenvValues()` and the worker spawn environment (`extensions/worker.ts`). Untrusted, missing, corrupt, non-object, or symlink-escaped `trust.json` entries ignore cwd dot files while still loading global agent-dir dot files.
+- Add `tsconfig.json` and `typecheck` script (`tsc --noEmit`) with `typescript`, `@types/chai`, and `@types/mocha` devDependencies; refresh lockfile to `@earendil-works/pi-coding-agent@1.12.0`.
+
 ## 0.10.1 (2026-11-01)
 
 - `PI_SERENA_DIRECT_ACTIVATE=0` opts out of the direct-activation fallback (restricted `--tools`/`defaultTools` sessions where re-adding serena tools is unwanted).

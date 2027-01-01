@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isProjectTrusted } from "./trust";
 
 export function piConfigDirs(): string[] {
   return process.env.PI_CODING_AGENT_DIR
@@ -62,8 +63,9 @@ function parseDotenvFile(file: string): Record<string, string> | null {
  * Load dot-file values not already present in process.env, in precedence order:
  * cwd .env.local → cwd .env → global .env.local → global .env. First file wins.
  * Values already set in process.env are never overridden.
+ * Project-local cwd dot files are only included when trusted (fail closed).
  */
-export function loadDotenvValues(cwd = process.cwd(), includeCwd = true): Record<string, string> {
+export function loadDotenvValues(cwd = process.cwd(), includeCwd = isProjectTrusted(cwd)): Record<string, string> {
   const env: Record<string, string> = {};
   for (const file of envFileCandidates(cwd, includeCwd)) {
     const parsed = parseDotenvFile(file);

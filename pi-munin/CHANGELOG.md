@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1 (2027-01-01)
+
+- Pi 1.6.1+/1.12 compatibility: explicitly pass `{ blockedKind: "permission" }` on `munin_delete` and `munin_share` confirmation dialogs (OSC 7501 status).
+- Add regression test for Pi 1.2+ custom-message `before_agent_start` events.
+- Add `tsconfig.json` and `typecheck` script (`tsc --noEmit`) with `typescript`, `@types/chai`, and `@types/mocha` devDependencies; refresh lockfile to `@earendil-works/pi-coding-agent@1.12.0`.
+
 ## 0.6.0 (2026-10-10)
 
 - **Deferred tool tier** (ceulen pattern): `munin_store`, `munin_list`, `munin_recent`, `munin_delete`, `munin_capabilities`, `munin_share` now register `exposure: "deferred"` — not declared to the model until `tool_search` loads them (they stay callable via `ctx.executeTool`/codemode). `munin_search`/`munin_get` (the always-injected Memory Protocol depends on them being first-callable) stay direct. The package now force-activates `tool_search` in `session_start` when it defers tools (pi only auto-activates discovery for MCP servers). Unit tests pin the exposure flags and the activation branches.
