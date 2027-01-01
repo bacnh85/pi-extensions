@@ -768,3 +768,40 @@ test("permission hook reports usage via pi.appendUsage() with note 'permission'"
     }
   });
 });
+
+test("appendClassifierUsage skips zero, negative, and non-numeric token usage", async () => {
+  for (const rawUsage of [
+    { input_tokens: 0, output_tokens: 0 },
+    { input_tokens: -5, output_tokens: 0 },
+    { input_tokens: "abc", output_tokens: null },
+  ]) {
+    await withUpstream((req, res) => {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({
+        answers: { ok: { type: "noul", noul: 0.9 } },
+        usage: rawUsage,
+      }));
+    }, async (url) => {
+      const dir = mkdtempSync(join(tmpdir(), "pcl-"));
+      process.env.PI_CODING_AGENT_DIR = dir;
+      writeFileSync(join(dir, "settings.json"), JSON.stringify({ classifier: { baseUrl: url, model: "jev/jev-latest" } }));
+      writeFileSync(join(dir, "auth.json"), JSON.stringify({ classifier: { key: "sk-test" } }));
+      const tools = [];
+      const usageRecords = [];
+      mod.default({
+        on() {},
+        registerTool(t) { tools.push(t); },
+        registerCommand() {},
+        appendUsage(record) { usageRecords.push(record); },
+      });
+      try {
+        const tool = tools.find((t) => t.name === "classify");
+        await tool.execute("t1", { state: { a: 1 }, questions: [{ id: "ok", type: "noul", instructions: "ok?" }] }, undefined);
+        assert.deepEqual(usageRecords, [], `expected skip for ${JSON.stringify(rawUsage)}`);
+      } finally {
+        delete process.env.PI_CODING_AGENT_DIR;
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+});

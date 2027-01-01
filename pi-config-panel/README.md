@@ -43,7 +43,6 @@ pi.registerCommand("my-config", {
 | `kindValue(kind, raw)` | Coerce a raw input string to a toggle/number/string value. |
 | `filterSuggestions(options, raw, cursor?, emptyQuery?)` | Filter completion options against the cursor's segment (last segment when no cursor); empty segment → full list; case-insensitive substring. |
 | `joinCompletion(raw, itemValue, cursor?)` | Value produced by accepting a suggestion: replaces the cursor's segment (`head + ", " + value`), preserving tail segments; no trailing comma. |
-| `printableText(data)` | Extracts printable text from plain input and encoded Kitty CSI-u / xterm modifyOtherKeys sequences (optional-chaining `decodePrintableKey` / `isKeyRelease` for older Pi 1.x). |
 | `makeOnAction(model, cfg, build, actions, onError)` | Action-row handler factory (rebuilds rows after add/remove actions). |
 | `ConfigPanelOpts<T>` | Options for `openConfigPanel`: `ctx`, `cfg`, row builder `build`, optional `actions`, `title`, and `onSave`. |
 | `PanelRowKind` | Row input kinds: `"toggle" \| "string" \| "number" \| "action"`. |

@@ -1,6 +1,6 @@
 import type { Usage } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/compat";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { parseModel } from "./utility-config";
 
 export interface IsolatedUsageRecord {
@@ -12,7 +12,7 @@ export interface IsolatedUsageRecord {
 export type OnIsolatedUsage = (record: IsolatedUsageRecord) => void;
 
 export function appendSecondaryUsage(
-  pi: ExtensionAPI,
+  pi: { appendUsage?: (record: { kind: string; provider: string; model: string; usage: Usage; note?: string }) => void },
   kind: string,
   record: IsolatedUsageRecord,
   note?: string,
@@ -77,9 +77,9 @@ export async function runIsolated(
     : streamSimple(model, transcript, streamOptions);
   for await (const event of response) if (event.type === "text_delta") onDelta?.(event.delta);
   const result = await response.result();
-  if (result.stopReason !== "stop") throw new Error(result.errorMessage ?? `Model stopped: ${result.stopReason}`);
   if (result.usage && onUsage) {
     onUsage({ provider: model.provider, model: model.id, usage: result.usage });
   }
+  if (result.stopReason !== "stop") throw new Error(result.errorMessage ?? `Model stopped: ${result.stopReason}`);
   return text(result);
 }

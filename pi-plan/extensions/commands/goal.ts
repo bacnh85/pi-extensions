@@ -1,6 +1,6 @@
 import { buildSessionContext, convertToLlm, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { fuzzyFilter } from "@earendil-works/pi-tui";
-import { runIsolated, type IsolatedUsageRecord, type OnIsolatedUsage } from "../lib/isolated-model";
+import { appendSecondaryUsage, runIsolated, type IsolatedUsageRecord, type OnIsolatedUsage } from "../lib/isolated-model";
 import { chooseModel, exactModel, modelRef, modelSearchText } from "../lib/model-picker";
 
 /** Default hard turn cap for a goal loop (Claude recommends bounding in the condition too). */
@@ -124,7 +124,7 @@ export async function advanceGoal(ctx: ExtensionContext, a: GoalAccessors): Prom
     let result: { met: boolean; reason: string };
     try {
       result = await evaluateGoal(ctx, await resolveGoalModel(ctx, a), started, (rec) => {
-        a.appendUsage?.({ kind: "plan", provider: rec.provider, model: rec.model, usage: rec.usage, note: "goal" });
+        appendSecondaryUsage(a, "plan", rec, "goal");
       });
     } catch (error) {
       // ponytail: evaluator failure pauses the loop instead of silently looping forever

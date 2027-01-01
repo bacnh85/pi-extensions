@@ -123,7 +123,7 @@ export function getApiKey(s = getClassifierSettings()) {
     const key = auth?.classifier?.key;
     if (typeof key === "string" && key) return key;
     const routerKey = auth?.router?.key;
-    if (typeof routerKey === "string" && routerKey && sameHost(s.baseUrl, readRouterBaseUrl(dir))) {
+    if (typeof routerKey === "string" && routerKey && sameOrigin(s.baseUrl, readRouterBaseUrl(dir))) {
       return routerKey;
     }
     return undefined;
@@ -132,7 +132,7 @@ export function getApiKey(s = getClassifierSettings()) {
   }
 }
 
-function sameHost(a, b) {
+function sameOrigin(a, b) {
   const origin = (u) => {
     try { return new URL(u).origin; } catch { return ""; }
   };
@@ -257,6 +257,9 @@ function appendClassifierUsage(pi, settings, rawUsage, note) {
   if (rawUsage.input_tokens === undefined && rawUsage.output_tokens === undefined) return;
   const input = tok(rawUsage.input_tokens);
   const output = tok(rawUsage.output_tokens);
+  const totalTokens = input + output;
+  const totalCost = 0;
+  if (totalTokens === 0 && totalCost === 0) return;
   try {
     pi.appendUsage({
       kind: "classifier",
@@ -267,8 +270,8 @@ function appendClassifierUsage(pi, settings, rawUsage, note) {
         output,
         cacheRead: 0,
         cacheWrite: 0,
-        totalTokens: input + output,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        totalTokens,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: totalCost },
       },
       ...(note ? { note } : {}),
     });

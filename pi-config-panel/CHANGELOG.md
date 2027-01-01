@@ -4,10 +4,6 @@
 
 ### Added
 
-- Backported `printableText()` with optional-chained `tui.isKeyRelease?.(data)` /
-  `tui.decodePrintableKey?.(data)` from `ceulen` (`989043a`) so encoded Kitty
-  CSI-u and xterm modifyOtherKeys keypresses decode cleanly on Pi 1.8+ while
-  keeping older `@earendil-works/pi-tui` releases compatible.
 - `openConfigPanel()` now passes `blocked: { kind: "question", message }` to
   `ctx.ui.custom()` for OSC 7501 program status reporting on Pi 1.6.1+.
 - `ConfigPanelModel.handleInput()` ignores Kitty key-release events when

@@ -11,7 +11,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-function agentDirs(): string[] {
+export function agentDirs(): string[] {
   const override = process.env.PI_CODING_AGENT_DIR?.trim();
   if (override) return [override];
   return [path.join(os.homedir(), ".pi", "agent"), path.join(os.homedir(), ".pi", "agents")];

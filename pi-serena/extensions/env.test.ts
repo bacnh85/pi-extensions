@@ -8,7 +8,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect } from "chai";
-import { loadDotenvValues } from "./lib/env";
+import { loadDotenvValues, piConfigDirs } from "./lib/env";
+import { agentDirs } from "./lib/trust";
 
 /**
  * Create an isolated temp dir; point PI_CODING_AGENT_DIR at a "global" subdir
@@ -174,6 +175,19 @@ describe("loadDotenvValues", () => {
       fs.writeFileSync(path.join(outside, ".env"), "SERENA_LANGUAGE_BACKEND=escaped\n");
       fs.writeFileSync(globalEnvFile(dir, ".env"), "SERENA_LANGUAGE_BACKEND=global\n");
       expect(loadDotenvValues(link).SERENA_LANGUAGE_BACKEND).to.equal("global");
+    });
+  });
+
+  it("aligns piConfigDirs() with trust.ts agentDirs() including whitespace PI_CODING_AGENT_DIR", () => {
+    withTempDir((dir) => {
+      expect(piConfigDirs()).to.deep.equal(agentDirs());
+      process.env.PI_CODING_AGENT_DIR = "   ";
+      expect(piConfigDirs()).to.deep.equal(agentDirs());
+      expect(piConfigDirs()).to.deep.equal([
+        path.join(os.homedir(), ".pi", "agent"),
+        path.join(os.homedir(), ".pi", "agents"),
+      ]);
+      void dir;
     });
   });
 });

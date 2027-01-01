@@ -9,7 +9,6 @@ import {
   kindValue,
   makeOnAction,
   openConfigPanel,
-  printableText,
   row,
   type PanelAction,
   type PanelGroup,
@@ -447,27 +446,7 @@ describe("panel kernel", () => {
     });
   });
 
-  describe("printableText and key release handling (Pi 1.8+)", () => {
-    it("decodes plain text, rejects control codes, and decodes CSI-u / modifyOtherKeys", () => {
-      assert.equal(printableText(""), undefined);
-      assert.equal(printableText("\x00"), undefined);
-      assert.equal(printableText("\r"), undefined);
-      assert.equal(printableText("\x7f"), undefined);
-      assert.equal(printableText("a"), "a");
-      assert.equal(printableText("é"), "é");
-      // Kitty CSI-u shifted 'a' (reported shifted key 'A') and ':'
-      assert.equal(printableText("\x1b[97:65;2u"), "A");
-      assert.equal(printableText("\x1b[59:58;2u"), ":");
-      // xterm modifyOtherKeys shifted 'A'
-      assert.equal(printableText("\x1b[27;2;65~"), "A");
-      // Non-printable escape sequences
-      assert.equal(printableText("\x1b"), undefined);
-      assert.equal(printableText("\x1b[A"), undefined);
-      // Kitty key release events must be ignored
-      assert.equal(printableText("\x1b[97:65;2:3u"), undefined);
-      assert.equal(printableText("\x1b[97;1:3u"), undefined);
-    });
-
+  describe("key release handling (Pi 1.8+)", () => {
     it("ConfigPanelModel.handleInput ignores Kitty key release events", () => {
       const cfg = DEFAULTS();
       const model = new ConfigPanelModel(buildRows(cfg), null);

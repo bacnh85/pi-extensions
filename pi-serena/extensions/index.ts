@@ -226,8 +226,14 @@ export default function serenaToolsExtension(pi: ExtensionAPI) {
     if (serena.length > 0) pi.setActiveTools([...active, ...serena]);
   });
 
-  const getWorker = (ctx?: { ui?: { setStatus?: (key: string, value: string | undefined) => void } }) => {
+  const getWorker = (ctx?: {
+    cwd?: string;
+    isProjectTrusted?: () => boolean;
+    ui?: { setStatus?: (key: string, value: string | undefined) => void };
+  }) => {
     if (ctx) currentCtx = ctx;
+    const cwd = ctx?.cwd;
+    const trusted = typeof ctx?.isProjectTrusted === "function" ? ctx.isProjectTrusted() : undefined;
     if (!worker) {
       worker = new SerenaWorkerClient((status) => {
         try {
@@ -235,7 +241,9 @@ export default function serenaToolsExtension(pi: ExtensionAPI) {
         } catch {
           // stale/tearing-down ctx — status updates are best-effort
         }
-      });
+      }, { cwd, trusted });
+    } else if (cwd !== undefined) {
+      worker.setSessionContext(cwd, trusted);
     }
     return worker;
   };

@@ -5,6 +5,7 @@
 //   2. Config file defaultMode field (XDG_CONFIG_HOME/ponytail/config.json)
 //   3. 'full'
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -121,9 +122,14 @@ function writeDefaultMode(mode) {
 
   const configPath = getConfigPath();
   fs.mkdirSync(path.dirname(configPath), { recursive: true });
-  const tmpPath = `${configPath}.tmp-${process.pid}`;
-  fs.writeFileSync(tmpPath, JSON.stringify(config, null, 2), 'utf8');
-  fs.renameSync(tmpPath, configPath);
+  const tmpPath = `${configPath}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+  try {
+    fs.writeFileSync(tmpPath, JSON.stringify(config, null, 2), 'utf8');
+    fs.renameSync(tmpPath, configPath);
+  } catch (e) {
+    try { fs.unlinkSync(tmpPath); } catch (_) {}
+    throw e;
+  }
   configCache = { path: null, mtimeMs: -1, size: -1, config: {} }; // force re-read
   return normalized;
 }

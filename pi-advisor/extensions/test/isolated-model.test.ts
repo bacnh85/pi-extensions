@@ -294,4 +294,39 @@ describe("runIsolatedChain usage reporting", () => {
     );
     assert.deepEqual(seen, []);
   });
+
+  it("reports usage for non-stop responses including failed fallback candidates", async () => {
+    const firstUsage = { input: 10, output: 2, cacheRead: 0, cacheWrite: 0, totalTokens: 12, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.001 } };
+    const secondUsage = { input: 20, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 25, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.002 } };
+    const seen: unknown[] = [];
+    let calls = 0;
+    const provider: FakeProvider = () => {
+      calls++;
+      if (calls === 1) {
+        return {
+          [Symbol.asyncIterator]() { return (async function* () {})(); },
+          async result() { return { stopReason: "length", content: [{ type: "text", text: "cut" }], usage: firstUsage }; },
+        };
+      }
+      return {
+        [Symbol.asyncIterator]() { return (async function* () { yield { type: "text_delta", delta: "ok" }; })(); },
+        async result() { return { stopReason: "stop", content: [{ type: "text", text: "ok" }], usage: secondUsage }; },
+      };
+    };
+    const result = await runIsolatedChain(
+      fakeCtx(provider) as never,
+      [MODEL, MODEL],
+      { systemPrompt: "s", messages: [] },
+      undefined,
+      undefined,
+      undefined,
+      100,
+      (record) => seen.push(record),
+    );
+    assert.equal(result.text, "ok");
+    assert.deepEqual(seen, [
+      { provider: "fake", model: "timeout-model", usage: firstUsage },
+      { provider: "fake", model: "timeout-model", usage: secondUsage },
+    ]);
+  });
 });

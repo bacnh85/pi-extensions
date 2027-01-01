@@ -99,4 +99,30 @@ describe("runIsolated usage reporting", () => {
     await runIsolated(plain.ctx, undefined, { systemPrompt: "s", messages: [] }, undefined, undefined, undefined, (rec) => noUsageSeen.push(rec));
     assert.deepEqual(noUsageSeen, []);
   });
+
+  it("reports usage before throwing on non-stop stopReason (length/error/aborted)", async () => {
+    const usage = { input: 25, output: 10, cacheRead: 0, cacheWrite: 0, totalTokens: 35, cost: { input: 0.001, output: 0.001, cacheRead: 0, cacheWrite: 0, total: 0.002 } };
+    for (const stopReason of ["length", "error", "aborted"] as const) {
+      const seen: unknown[] = [];
+      const ctx: any = {
+        model: { provider: "fake", id: "helper" },
+        modelRegistry: {
+          find: () => ({ provider: "fake", id: "helper" }),
+          getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {}, env: {} }),
+          getRegisteredProviderConfig: () => ({
+            streamSimple: () => ({
+              async *[Symbol.asyncIterator]() {},
+              result: async () => ({ stopReason, content: [], usage }),
+            }),
+          }),
+        },
+        sessionManager: { getSessionId: () => undefined },
+      };
+      await assert.rejects(
+        () => runIsolated(ctx, undefined, { systemPrompt: "s", messages: [] }, undefined, undefined, undefined, (rec) => seen.push(rec)),
+        new RegExp(`Model stopped: ${stopReason}`),
+      );
+      assert.deepEqual(seen, [{ provider: "fake", model: "helper", usage }]);
+    }
+  });
 });
