@@ -7,7 +7,12 @@ After each Pi minor release, verify extensions against the new SDK:
 3. Bump their devDeps to `^<new-current-version>` (e.g. `^1.1.0`).
 4. Patch-version-bump + CHANGELOG every package the grep lists (peer ranges ship in the published artifact, so a cap change is a version change).
 5. Refresh lockfiles in all packages so `npm ci` installs the new SDK — then
-   backfill nested integrity hashes. npm quirk: `npm install` re-idealization
+   backfill nested integrity hashes. For `*`-peer packages with no
+   `@earendil-works/pi-*` devDependency, plain `npm install` leaves the older
+   SDK pinned in `package-lock.json`; run
+   `npm update @earendil-works/pi-coding-agent @earendil-works/pi-tui` so both
+   the SDK and its peer `pi-tui` advance together (observed on Pi 1.12.0).
+   npm quirk: `npm install` re-idealization
    strips `integrity` from nested
    `node_modules/@earendil-works/pi-coding-agent/node_modules/*` entries, which
    fails CI's "Verify lockfile integrity coverage" guard (bit us on 0.85.0 and
