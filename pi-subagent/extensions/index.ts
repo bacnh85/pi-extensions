@@ -347,7 +347,7 @@ export default function (pi: ExtensionAPI) {
       onMessage: (result) => threadStore.updateThread(thread.id, { result }),
       onProgress: (progress) => { threadStore.updateProgress(thread.id, progress); request.onProgress?.(progress); },
     }).then((result) => {
-      try { recordSubagentUsage(pi, result, request.agent); } catch { /* best-effort */ }
+      recordSubagentUsage(pi, result, request.agent);
       threadStore.updateThread(thread.id, {
         status: isFailedResult(result) ? (result.stopReason === "aborted" ? "aborted" : "failed") : "completed",
         result,
@@ -1308,7 +1308,7 @@ export default function (pi: ExtensionAPI) {
             result,
           });
           if (!herdrActive) {
-            try { recordSubagentUsage(pi, result, step.agent); } catch { /* best-effort */ }
+            recordSubagentUsage(pi, result, step.agent);
           }
           recordForegroundHistory(historyId, step.agent, dispatchTask, result, thread.createdAt);
           results.push(result);
@@ -1538,8 +1538,9 @@ export default function (pi: ExtensionAPI) {
                   status: isFailedResult(result) ? (result.stopReason === "aborted" ? "aborted" : "failed") : "completed",
                   result,
                 });
+                // non-herdr in-process SDK run
                 if (!prepared) {
-                  try { recordSubagentUsage(pi, result, t.agent); } catch { /* best-effort */ }
+                  recordSubagentUsage(pi, result, t.agent);
                 }
                 recordForegroundHistory(historyId, t.agent, t.task, result, parallelThreads[index].createdAt);
                 // Early-abort: if this task failed and abortOnFailure is set
@@ -1644,7 +1645,7 @@ export default function (pi: ExtensionAPI) {
           result,
         });
         if (!herdrActive) {
-          try { recordSubagentUsage(pi, result, params.agent); } catch { /* best-effort */ }
+          recordSubagentUsage(pi, result, params.agent);
         }
         recordForegroundHistory(historyId, params.agent, params.task, result, thread.createdAt);
         const isError = isFailedResult(result);

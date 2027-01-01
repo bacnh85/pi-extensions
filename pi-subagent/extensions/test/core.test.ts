@@ -1792,6 +1792,20 @@ describe("recordSubagentUsage", () => {
     }]);
     recordSubagentUsage({}, result); // older Pi without appendUsage — no throw
   });
+
+  it("never throws when pi.appendUsage throws", () => {
+    const pi = {
+      appendUsage: () => {
+        throw new Error("appendUsage boom");
+      },
+    };
+    const result: SubAgentResult = {
+      agent: "scout", task: "t", exitCode: 0, messages: [], stderr: "",
+      model: "openai/gpt-4o",
+      usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, cost: 0.01, contextTokens: 15, turns: 1 },
+    };
+    assert.doesNotThrow(() => recordSubagentUsage(pi, result));
+  });
 });
 
 describe("pi-subagent before_agent_start custom-message safety", () => {

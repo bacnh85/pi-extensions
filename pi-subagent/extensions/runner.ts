@@ -191,7 +191,9 @@ export function recordSubagentUsage(
   const provider = slash > 0 ? rawModel.slice(0, slash) : "unknown";
   const model = slash > 0 ? rawModel.slice(slash + 1) : (rawModel || "unknown");
   const finalNote = note ?? result.agent;
-  pi.appendUsage({ kind: "subagent", provider, model, usage, ...(finalNote ? { note: finalNote } : {}) });
+  try {
+    pi.appendUsage({ kind: "subagent", provider, model, usage, ...(finalNote ? { note: finalNote } : {}) });
+  } catch { /* best-effort usage reporting */ }
 }
 
 export function startHeartbeat(onHeartbeat: () => void, intervalMs = 30_000): () => void {

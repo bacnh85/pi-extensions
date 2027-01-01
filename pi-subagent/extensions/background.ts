@@ -222,11 +222,7 @@ export function startBackgroundTask(input: StartBackgroundInput): StartBackgroun
       } catch {
         /* thread store unavailable — non-fatal; status/history already set */
       }
-      try {
-        recordSubagentUsage(deps.pi, result, bgTask.agent);
-      } catch {
-        /* usage reporting is best-effort */
-      }
+      recordSubagentUsage(deps.pi, result, bgTask.agent);
       recordHistory(bgTask, result, deps);
       // Delivery failure must NOT cascade into .catch: the task genuinely
       // completed, so its status/history must reflect that. Swallow sendMessage
