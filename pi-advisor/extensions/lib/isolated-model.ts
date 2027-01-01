@@ -76,10 +76,10 @@ export async function runIsolated(
     if (event.type === "text_delta") onDelta?.(event.delta);
   }
   const result = await response.result();
-  if (result.stopReason !== "stop") throw new Error(result.errorMessage ?? `Model stopped: ${result.stopReason}`);
   if (result.usage && onUsage) {
     onUsage({ provider: model.provider, model: model.id, usage: result.usage });
   }
+  if (result.stopReason !== "stop") throw new Error(result.errorMessage ?? `Model stopped: ${result.stopReason}`);
   return text(result);
 }
 
