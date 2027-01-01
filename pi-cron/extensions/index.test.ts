@@ -20,7 +20,7 @@ import {
   setJobResult,
   type CronJob,
 } from "./lib/jobs.ts";
-import {
+import cronExtension, {
   cronEscape,
   childEnv,
   deliverFire,
@@ -426,7 +426,7 @@ describe("guards and rendering", () => {
       join(tmpAgentDir(), "logs"),
     );
     assert.ok(text.includes("cd '/home/50\\%'"), "cwd % unescaped");
-    assert.ok(text.includes("pi -p --no-session 'run date +\\%F and report 50\\% done'"), "prompt % unescaped");
+    assert.ok(text.includes("pi -p --no-session -- 'run date +\\%F and report 50\\% done'"), "prompt % unescaped");
     assert.ok(text.includes("daily.log' 2>&1"), "redirect intact");
   });
 
@@ -854,5 +854,80 @@ describe("runCronAction: test and logs actions", () => {
     const gone = action(dir, { action: "logs", name: "j" });
     assert.ok(gone.content[0]!.text.includes("is gone"), "vanished log → graceful message");
     assert.equal((gone.details as { vanished?: boolean }).vanished, true);
+  });
+});
+
+describe("hardening and reload teardown", () => {
+  it("renderExport places -- before prompt so leading-dash prompts cannot inject CLI flags", () => {
+    const dir = tmpAgentDir();
+    const job: CronJob = {
+      name: "dash",
+      schedule: "0 9 * * *",
+      prompt: "--model evil check status",
+      cwd: "/tmp",
+      enabled: true,
+      nextRun: Date.now() + 60_000,
+    };
+    const exported = renderExport([job], join(dir, "logs"));
+    assert.match(exported, /pi -p --no-session -- '--model evil check status'/);
+  });
+
+  it("runHeadless passes -- before prompt and creates logs with mode 0600", async () => {
+    const dir = tmpAgentDir();
+    const logsDir = join(dir, "logs");
+    const captured: { args: string[] }[] = [];
+    const job: CronJob = {
+      name: "h",
+      schedule: "0 9 * * *",
+      prompt: "--evil prompt",
+      cwd: dir,
+      enabled: true,
+      nextRun: Date.now() + 60_000,
+    };
+    let closed!: () => void;
+    const done = new Promise<void>((resolve) => { closed = resolve; });
+    const spawnFn = ((_cmd: string, args: string[]) => {
+      captured.push({ args });
+      const emitter = new EventEmitter() as EventEmitter & { stdout: EventEmitter; stderr: EventEmitter; kill: () => void };
+      emitter.stdout = new EventEmitter();
+      emitter.stderr = new EventEmitter();
+      emitter.kill = () => {};
+      process.nextTick(() => {
+        emitter.emit("close", 0);
+        closed();
+      });
+      return emitter;
+    }) as never;
+    runHeadless(job, {
+      spawnFn,
+      send: () => {},
+      state: { lastFireArmAt: 0 },
+      logsDir,
+      jobsDir: dir,
+    });
+    await done;
+    assert.deepEqual(captured[0]!.args, ["-p", "--no-session", "--", "--evil prompt"]);
+    const logFile = latestLog(logsDir, "h");
+    assert.ok(logFile, "log file should be created");
+    if (process.platform !== "win32") {
+      const { statSync } = await import("node:fs");
+      assert.equal(statSync(logFile!).mode & 0o777, 0o600);
+    }
+  });
+
+  it("registers session_shutdown handler to clear the scheduler timer cleanly", () => {
+    const handlers = new Map<string, Function>();
+    const pi = {
+      on: (event: string, fn: Function) => handlers.set(event, fn),
+      registerTool: () => {},
+      registerCommand: () => {},
+      sendMessage: () => {},
+      getAllTools: () => [],
+      getActiveTools: () => [],
+      setActiveTools: () => {},
+    };
+    cronExtension(pi as any);
+    assert.equal(typeof handlers.get("session_shutdown"), "function", "session_shutdown handler must be registered");
+    assert.doesNotThrow(() => handlers.get("session_shutdown")!({}, {}));
   });
 });

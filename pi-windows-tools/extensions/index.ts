@@ -85,6 +85,7 @@ export default function piWindowsToolsExtension(pi: ExtensionAPI) {
           const choice = await ctx.ui.select(
             `Run dangerous Windows command?\n\nCommand: ${clip(raw)}\n\nRisk: ${safe.reasons.join("; ")}\n\n"Allow for this session" ${exactOnly ? "remembers only this exact command" : `remembers \`${clip(firstToken)}\` commands until the session ends.`}`,
             ["Allow once", "Allow for this session", "Deny"],
+            { blockedKind: "permission" },
           );
           if (choice === "Allow for this session") sessionAllowedCommands.add(allowKey);
           else if (choice !== "Allow once") {

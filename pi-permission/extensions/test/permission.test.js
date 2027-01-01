@@ -731,3 +731,15 @@ test("win32 drive-letter absolute pattern matches the absolute subject (deny fir
   const result = await pi.handler({ toolName: "read", input: { path: "C:\\private\\key.pem" } }, ctx({ cwd: "C:\\proj", ppath: win32 }));
   assert.ok(result?.block, "win32 drive-letter deny must fire on the absolute subject");
 });
+
+test("approval prompt passes blockedKind: 'permission' to ctx.ui.select (Pi 1.6.1)", async () => {
+  const pi = harness({ rules: { bash: { "*": "ask" } } });
+  let capturedOpts;
+  const c = ctx({});
+  c.ui.select = async (_title, _opts, dialogOpts) => {
+    capturedOpts = dialogOpts;
+    return "Deny";
+  };
+  await pi.handler({ toolName: "bash", input: { command: "git status" } }, c);
+  assert.deepEqual(capturedOpts, { blockedKind: "permission" });
+});

@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import notifyExtension, { resolveConfig, notify, playSound, detectBackend, readSettingsKey, toastScript, sanitizeOsc, appleScriptEscape, _resetBackendCacheForTest } from "../index.js";
+import notifyExtension, { resolveConfig, notify, playSound, detectBackend, readSettingsKey, toastScript, buildNotifySendArgs, sanitizeOsc, appleScriptEscape, _resetBackendCacheForTest } from "../index.js";
 
 // ── resolveConfig ─────────────────────────────────────────────────────────
 
@@ -337,4 +337,9 @@ test("readSettingsKey trust-gates the project scope; global still applies when u
     if (prevAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = prevAgentDir;
   }
+});
+
+test("buildNotifySendArgs separates options with -- so leading-dash titles cannot inject flags", () => {
+  assert.deepEqual(buildNotifySendArgs("-u critical", "body"), ["--", "-u critical", "body"]);
+  assert.deepEqual(buildNotifySendArgs("Pi", "Task complete"), ["--", "Pi", "Task complete"]);
 });
