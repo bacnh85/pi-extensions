@@ -3,17 +3,14 @@
 // consumer appears.
 //
 // Resolution order: process.env (always wins) → <cwd>/.env.local → <cwd>/.env →
-// Pi global config .env.local → .env (under $PI_CODING_AGENT_DIR or ~/.pi/agent).
+// Pi global config .env.local → .env (under $PI_CODING_AGENT_DIR or ~/.pi/agent{,s}).
 
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { isProjectTrusted } from "./trust";
+import { agentDirs, isProjectTrusted } from "./trust";
 
 export function piConfigDirs(): string[] {
-  return process.env.PI_CODING_AGENT_DIR
-    ? [process.env.PI_CODING_AGENT_DIR]
-    : [path.join(os.homedir(), ".pi", "agent")];
+  return agentDirs();
 }
 
 export function envFileCandidates(cwd = process.cwd(), includeCwd = true): string[] {

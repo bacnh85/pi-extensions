@@ -4,6 +4,9 @@
  */
 
 import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { expect } from "chai";
 import { SerenaWorkerClient, JB_TOOL_MAP, JB_DROP_PARAMS, JB_PARAM_RENAMES } from "./worker";
 
@@ -556,6 +559,67 @@ describe("SerenaWorkerClient", () => {
         expect((worker as any).process).to.equal(newProc);
       } finally {
         global.setTimeout = originalSetTimeout;
+      }
+    });
+
+    it("loads .env.local from non-process.cwd() session cwd only when trusted", async () => {
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pi-serena-worker-env-"));
+      const sessionDir = path.join(tmpRoot, "session-project");
+      const agentDir = path.join(tmpRoot, "agent");
+      fs.mkdirSync(sessionDir, { recursive: true });
+      fs.mkdirSync(agentDir, { recursive: true });
+      fs.writeFileSync(path.join(sessionDir, ".env.local"), "SERENA_LANGUAGE_BACKEND=session-cwd\n");
+      fs.writeFileSync(path.join(agentDir, ".env"), "SERENA_LANGUAGE_BACKEND=global\n");
+      const fakePython = path.join(tmpRoot, "fake-python.sh");
+      fs.writeFileSync(
+        fakePython,
+        [
+          "#!/bin/sh",
+          `exec "${process.execPath}" -e '`,
+          'const rl = require("readline").createInterface({ input: process.stdin });',
+          'rl.on("line", (line) => {',
+          '  const req = JSON.parse(line);',
+          '  if (req.action === "shutdown") { process.stdout.write(JSON.stringify({ id: req.id, ok: true, shutdown: true }) + "\\n"); process.exit(0); }',
+          '  process.stdout.write(JSON.stringify({ id: req.id, ok: true, result: process.env.SERENA_LANGUAGE_BACKEND ?? null }) + "\\n");',
+          "});",
+          "'",
+          "",
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+
+      const prevPython = process.env.SERENA_PYTHON;
+      const prevAgentDir = process.env.PI_CODING_AGENT_DIR;
+      const prevBackend = process.env.SERENA_LANGUAGE_BACKEND;
+      process.env.SERENA_PYTHON = fakePython;
+      process.env.PI_CODING_AGENT_DIR = agentDir;
+      delete process.env.SERENA_LANGUAGE_BACKEND;
+      try {
+        expect(path.resolve(sessionDir)).to.not.equal(path.resolve(process.cwd()));
+
+        const untrusted = new SerenaWorkerClient(undefined, { cwd: sessionDir, trusted: false });
+        try {
+          const res = await untrusted.request({ action: "env_check" });
+          expect(res.result).to.equal("global");
+        } finally {
+          await untrusted.stop();
+        }
+
+        const trusted = new SerenaWorkerClient(undefined, { cwd: sessionDir, trusted: true });
+        try {
+          const res = await trusted.request({ action: "env_check" });
+          expect(res.result).to.equal("session-cwd");
+        } finally {
+          await trusted.stop();
+        }
+      } finally {
+        if (prevPython === undefined) delete process.env.SERENA_PYTHON;
+        else process.env.SERENA_PYTHON = prevPython;
+        if (prevAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+        else process.env.PI_CODING_AGENT_DIR = prevAgentDir;
+        if (prevBackend === undefined) delete process.env.SERENA_LANGUAGE_BACKEND;
+        else process.env.SERENA_LANGUAGE_BACKEND = prevBackend;
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
       }
     });
   });
