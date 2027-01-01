@@ -243,6 +243,8 @@ export class KonnectDaemon {
 
   stop(): void {
     this.killChild();
+    this.port = null;
+    this.startedAt = null;
     this.unbindExitHandler();
   }
 
@@ -308,4 +310,10 @@ let _daemon: KonnectDaemon | null = null;
 export function getDaemon(): KonnectDaemon {
   if (!_daemon) _daemon = new KonnectDaemon();
   return _daemon;
+}
+
+export function stopDaemon(): void {
+  if (!_daemon) return;
+  _daemon.stop();
+  _daemon = null;
 }

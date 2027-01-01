@@ -1,3 +1,20 @@
+## 0.4.2 (2027-01-01)
+
+- **Pi 1.12 compatibility**: guard `before_agent_start` against custom-message
+  events (`event.messageType === "custom"`) and events without a string `prompt`
+  so `triggerTurn` custom messages skip injection cleanly on Pi 1.0–1.12.
+  Preserves OMP compatibility (`import type` only from
+  `@earendil-works/pi-coding-agent`, no runtime SDK imports).
+- **Pi 1.12 types**: add `details: {}` on early returns in `evolve_reflect` and
+  `evolve_save` to satisfy `AgentToolResult`.
+- **Typecheck**: add `tsconfig.json`, `typecheck` script (`tsc --noEmit`), and
+  `typescript` / `@types/chai` / `@types/mocha` devDependencies; fix strict-null
+  assertions in `extensions/test/buffer.test.ts`.
+- **Tests**: add `before_agent_start` custom-message / missing-prompt /
+  non-string-prompt regression tests; update 5 user-turn test calls to include
+  `prompt`; isolate `PI_CODING_AGENT_DIR` in `store.test.ts`'s mocked Munin
+  suite so tests never write to `~/.pi/agent/evolve`.
+
 ## 0.4.1 (2026-11-17)
 
 - omp (Oh My Pi) install fix: dropped the `withFileMutationQueue` import from

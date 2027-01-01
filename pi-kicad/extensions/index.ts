@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
-import { getDaemon } from "./lib/daemon.js";
+import { getDaemon, stopDaemon } from "./lib/daemon.js";
 import {
   callKonnect,
   mapContent,
@@ -28,6 +28,10 @@ export default function piKicadExtension(pi: ExtensionAPI) {
     if (!pi.getAllTools().some((t) => t.name === "tool_search")) return;
     const active = pi.getActiveTools();
     if (!active.includes("tool_search")) pi.setActiveTools([...active, "tool_search"]);
+  });
+
+  pi.on("session_shutdown", () => {
+    stopDaemon();
   });
 
 

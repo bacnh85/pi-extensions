@@ -1,6 +1,6 @@
 {
   "name": "@bacnh85/pi-selfskills",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Pi extension for skill self-improvement — one skill_manage tool (list/read/patch/create/write/delete/restore) to patch gaps in loaded skills and create new ones, with a writable-root allowlist, SDK validation, and content-addressed backups.",
   "license": "MIT",
   "publishConfig": {
@@ -22,7 +22,8 @@
     "skills"
   ],
   "scripts": {
-    "test": "cd extensions && npx mocha"
+    "test": "cd extensions && npx mocha",
+    "typecheck": "tsc --noEmit"
   },
   "files": [
     "README.md",
@@ -45,10 +46,13 @@
     "typebox": "*"
   },
   "devDependencies": {
+    "@types/chai": "^4.3.20",
+    "@types/mocha": "^10.0.10",
     "@types/node": "^20.0.0",
     "chai": "^4.3.0",
     "mocha": "^10.8.2",
-    "tsx": "^4.0.0"
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0"
   },
   "overrides": {
     "serialize-javascript": "7.0.7"

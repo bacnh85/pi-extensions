@@ -47,9 +47,9 @@ describe("TrajectoryBuffer", () => {
     const snap = buf.snapshot();
     const a = snap.find((e) => e.toolCallId === "A");
     const b = snap.find((e) => e.toolCallId === "B");
-    expect(a.status).to.equal("error");
-    expect(a.errorCategory).to.equal("not_found");
-    expect(b.status).to.equal("ok");
+    expect(a?.status).to.equal("error");
+    expect(a?.errorCategory).to.equal("not_found");
+    expect(b?.status).to.equal("ok");
   });
 
   it("falls back to tool-name match when toolCallId absent", () => {
