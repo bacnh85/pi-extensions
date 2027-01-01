@@ -398,4 +398,34 @@ describe("pendingGuidance lifecycle (first provider round of a turn only)", () =
     const r4 = handlers.before_provider_request[0]({ payload: payload4 }, ctx);
     assert.ok(r4, "a new matching turn gets guidance on its own round 1");
   });
+
+  it("ignores Pi 1.2+ custom-message before_agent_start events without crashing or leaking guidance", () => {
+    const { handlers } = createFakePi(["bash", "read", "find"]);
+    const ctx = { model: { provider: "deepseek", id: "deepseek-v4-pro" } };
+
+    // Seed pendingGuidance on a normal user turn first.
+    handlers.before_agent_start[0](
+      { messageType: "user", prompt: "Run the tests.", systemPrompt: "base", systemPromptOptions: { selectedTools: ["bash", "read"] } },
+      ctx,
+    );
+
+    // Custom-message event has no `prompt` — must return undefined safely.
+    const customRes = handlers.before_agent_start[0](
+      {
+        messageType: "custom",
+        message: { role: "custom", customType: "wakeup", content: "ping", display: false },
+        systemPrompt: "base",
+        systemPromptOptions: { selectedTools: ["bash", "read"] },
+      },
+      ctx,
+    );
+    assert.equal(customRes, undefined);
+
+    // Missing `prompt` without messageType (Pi 1.0–1.1 / legacy callers) must not throw.
+    const missingPromptRes = handlers.before_agent_start[0](
+      { systemPrompt: "base", systemPromptOptions: { selectedTools: ["bash", "read"] } },
+      ctx,
+    );
+    assert.ok(missingPromptRes?.systemPrompt.includes("base"));
+  });
 });

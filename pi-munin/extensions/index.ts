@@ -466,6 +466,7 @@ export default function muninExtension(pi: ExtensionAPI) {
       const confirmed = await ctx.ui.confirm(
         "Delete Munin memory?",
         `Delete memory \`${key}\` from long-term storage? This cannot be undone.`,
+        { blockedKind: "permission" },
       );
       if (!confirmed) {
         return {
@@ -528,6 +529,7 @@ export default function muninExtension(pi: ExtensionAPI) {
       const confirmed = await ctx.ui.confirm(
         "Share Munin memories?",
         `Share ${memory_ids.length} memories with ${target_project_ids.length} target projects?`,
+        { blockedKind: "permission" },
       );
       if (!confirmed) {
         return {

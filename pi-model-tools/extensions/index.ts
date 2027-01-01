@@ -577,6 +577,10 @@ export default function (pi: ExtensionAPI) {
   // selection guidance, apply_patch preference) stays in the system prompt —
   // byte-identical per session, therefore cache-safe.
   pi.on("before_agent_start", (event, ctx) => {
+    // Pi 1.2+ BeforeAgentStartEvent is a union on messageType; custom-message
+    // wakeups carry no `prompt` and should not trigger user-turn guidance,
+    // turnCounter bumps, or ds-anchor bootstrap.
+    if ((event as { messageType?: string }).messageType === "custom") return;
     // ds-anchor bootstrap: request #1 gets the byte-identical Minimal prompt
     // and NO guidance (Super Power, selection guidance, hints all suppressed).
     if (anchorBootstrapping(ctx.model)) {
@@ -624,14 +628,15 @@ export default function (pi: ExtensionAPI) {
     // PI_MODEL_TOOLS_NO_FIRST_TOOL_HINTS=1 disables (A/B testing knob).
     const activeForHint = Array.isArray(event.systemPromptOptions?.selectedTools) && event.systemPromptOptions.selectedTools.length > 0
       ? event.systemPromptOptions.selectedTools : pi.getActiveTools();
+    const userPrompt = "prompt" in event && typeof event.prompt === "string" ? event.prompt : "";
     if (!firstToolHintsDisabled() && activeForHint.includes("bash")) {
-      const runHint = runTaskFirstToolHint(event.prompt || "");
+      const runHint = runTaskFirstToolHint(userPrompt);
       if (runHint) dynamicParts.push(runHint);
-      const ghHint = githubCloneFirstToolHint(event.prompt || "");
+      const ghHint = githubCloneFirstToolHint(userPrompt);
       if (ghHint) dynamicParts.push(ghHint);
     }
     if (activeForHint.includes("find")) {
-      const readHint = readUncertainPathHint(event.prompt || "");
+      const readHint = readUncertainPathHint(userPrompt);
       if (readHint) dynamicParts.push(readHint);
     }
 

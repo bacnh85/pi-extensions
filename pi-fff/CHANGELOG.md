@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1 (2027-01-01)
+
+- Pi 1.12 compatibility: backport literal leading-`@` path preservation in `normalizePathConstraint` (from `ceulen`) — existing `@`-prefixed paths on disk (e.g. `@scope/pkg`, `@notes.md`) keep their leading `@`, while missing paths continue stripping `@` mention syntax.
+- Refresh lockfile to `@earendil-works/pi-coding-agent@1.12.0` / `@earendil-works/pi-tui@1.12.0` and verify `npm run typecheck`.
+
 ## 0.9.0 (2026-10-10)
 
 - **Deferred tool tier** (ceulen pattern): `fff_multi_grep` now register `exposure: "deferred"` — not declared to the model until `tool_search` loads them (they stay callable via `ctx.executeTool`/codemode). `ffgrep`/`fffind` (the primary search pair) stay direct. The package now force-activates `tool_search` in `session_start` when it defers tools (pi only auto-activates discovery for MCP servers). Unit tests pin the exposure flags and the activation branches.

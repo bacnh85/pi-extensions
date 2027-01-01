@@ -1,6 +1,6 @@
 {
   "name": "@bacnh85/pi-web",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "Pi extension for web search, page extraction, Firecrawl scraping/crawling, Crawl4AI headless browser crawling, real-browser interaction (trusted click/type/evaluate via CDP), Gemini web-tier research, free upstream image generation (Gemini/ChatGPT web/Z.ai), and one-off ChatGPT-web/gateway chat.",
   "type": "module",
   "license": "MIT",
@@ -28,7 +28,8 @@
     "zai"
   ],
   "scripts": {
-    "test": "cd extensions && npx mocha"
+    "test": "cd extensions && npx mocha",
+    "typecheck": "tsc --noEmit"
   },
   "files": [
     "README.md",
@@ -68,7 +69,8 @@
     "@types/turndown": "^5.0.6",
     "chai": "^6.2.2",
     "mocha": "^11.8.0",
-    "tsx": "^4.22.4"
+    "tsx": "^4.22.4",
+    "typescript": "^5.9.3"
   },
   "overrides": {
     "serialize-javascript@>=5.0.0 <7.0.5": "^7.0.5",
