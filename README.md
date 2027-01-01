@@ -9,7 +9,7 @@ Each package lives in its own directory and can be installed independently — e
 | Package | Version | What it adds |
 | --- | ---: | --- |
 | [`@bacnh85/pi-router`](./pi-router) | 1.2.4 | Connect to any OpenAI-compatible AI router (9router, omniroute, …) — API key via built-in /login, URL in settings.json (`/router-config` panel), cached model discovery with automatic TTL refresh in all session modes. |
-| [`@bacnh85/pi-classifier`](./pi-classifier) | 0.2.4 | System One decision models (TypeSafe Jev) — `classify` tool for typed probabilistic answers, `/classifier-config` panel with decision-model discovery from the router, plus an opt-in Jev-gated permission auto-approve hook for shell commands (static risky list first, never auto-denies, fails safe, observe mode). |
+| [`@bacnh85/pi-classifier`](./pi-classifier) | 0.2.4 | System One decision models (TypeSafe Jev) — `classify` tool for typed probabilistic answers, `/classifier-config` panel with decision-model discovery from the router, plus a default on Jev-gated permission auto-approve hook for shell commands (static risky list first, never auto-denies, fails safe, observe mode). |
 | [`@bacnh85/pi-commandcode`](./pi-commandcode) | 0.2.9 | Connect to Command Code's OpenAI-compatible Provider API; API key via built-in `/login`, base URL in settings.json (`/commandcode-config` panel). |
 | [`@bacnh85/pi-agy`](./pi-agy) | 0.4.0 | Google Antigravity CLI bridge for delegated implementation, scaffolding, refactors, and test generation. |
 | [`@bacnh85/pi-budget`](./pi-budget) | 0.1.7 | Spend cap enforcement — `--budget <usd>` aborts the agent at the cap. |
