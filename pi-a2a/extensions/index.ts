@@ -15,7 +15,12 @@
 import { homedir } from "node:os";
 import { chmodSync } from "node:fs";
 import { join } from "node:path";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type {
+  DefaultResourceLoader,
+  ExtensionAPI,
+  ExtensionContext,
+  SettingsManager,
+} from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import { stripInputRequired, terminalOutcomeError } from "./lib/outcome.js";
@@ -57,10 +62,87 @@ function cfgFor(ctx: ExtensionContext): A2AConfig {
 // (Same proven path pi-subagent uses; lazy import to avoid load cost.)
 // ---------------------------------------------------------------------------
 
-function makeSessionRunner(ctx: ExtensionContext, cfg?: A2AConfig): SessionRunner {
+/**
+ * Built-in CLI extensions that `DefaultResourceLoader` does not auto-register
+ * for SDK-created sessions. Guarded per factory so older Pi SDKs stay compatible,
+ * with `replaceable: true, builtin: true` so user opt-outs (`-builtin:mcp`, etc.)
+ * and on-disk extensions behave identically to the CLI.
+ */
+export function childBuiltinExtensionFactories(sdk: Record<string, unknown>) {
+  const specs: Array<[string, string]> = [
+    ["codemode", "createCodemodeExtension"],
+    ["tool-search", "createToolSearchExtension"],
+    ["mcp", "createMcpExtension"],
+  ];
+  const factories: Array<{ name: string; factory: any; replaceable: true; builtin: true }> = [];
+  for (const [name, fnName] of specs) {
+    const create = sdk[fnName];
+    if (typeof create === "function") {
+      factories.push({ name, factory: (create as () => any)(), replaceable: true, builtin: true });
+    }
+  }
+  return factories;
+}
+
+/**
+ * Build the child session's `SettingsManager` and `DefaultResourceLoader`
+ * using the same fail-closed project trust decision for both, forwarding the
+ * host's `defaultTools` and `--no-mcp` CLI opt-out.
+ */
+export async function createChildSessionManagers(
+  sdk: Record<string, any>,
+  opts: {
+    cwd: string;
+    agentDir: string;
+    keepRecentTokens: number;
+    projectTrusted: boolean;
+    defaultTools?: string[];
+    argv?: string[];
+  },
+): Promise<{ settingsManager: SettingsManager; resourceLoader: DefaultResourceLoader }> {
+  const projectTrusted = opts.projectTrusted === true;
+  const settingsManager = sdk.SettingsManager.inMemory(
+    {
+      // Forward host defaultTools via settingsManager rather than
+      // createAgentSession({ tools }), which treats plain names as a strict allowlist.
+      ...(opts.defaultTools !== undefined ? { defaultTools: opts.defaultTools } : {}),
+      compaction: { enabled: true, keepRecentTokens: opts.keepRecentTokens },
+      retry: childRetrySettings(),
+    },
+    { projectTrusted },
+  );
+  const argv = opts.argv ?? process.argv.slice(2);
+  const noMcp = typeof sdk.parseArgs === "function" && sdk.parseArgs(argv)?.noMcp === true;
+  // The loader must NOT receive the inMemory settingsManager: it would then
+  // resolve zero extension packages and the child session would run without
+  // any host extensions (pi-model-tools' ds-anchor bootstrap included).
+  // Letting DefaultResourceLoader fall back to SettingsManager.create(cwd,
+  // agentDir) loads the real on-disk settings/packages — the same path
+  // pi-subagent's runner uses. SDK sessions do not auto-register CLI built-ins,
+  // so pass the built-in factories explicitly with CLI replacement/opt-out semantics.
+  const resourceLoader = new sdk.DefaultResourceLoader({
+    cwd: opts.cwd,
+    agentDir: opts.agentDir,
+    extensionFactories: childBuiltinExtensionFactories(sdk),
+    ...(noMcp ? { disabledBuiltinExtensions: ["mcp"] } : {}),
+  });
+  await resourceLoader.reload({
+    // Forward the host's trust decision so project-local (.pi/) extensions
+    // load in child sessions only when the user already trusted the project —
+    // same behavior as pi-subagent's runner; never prompt (no UI).
+    resolveProjectTrust: async () => projectTrusted,
+  });
+  return { settingsManager, resourceLoader };
+}
+
+function makeSessionRunner(
+  ctx: ExtensionContext,
+  cfg?: A2AConfig,
+  defaultTools?: string[],
+): SessionRunner {
   return async ({ message, taskId, signal, onProgress }) => {
     const sdk = await import("@earendil-works/pi-coding-agent");
-    const { createAgentSession, SessionManager, SettingsManager, DefaultResourceLoader } = sdk;
+    const { createAgentSession, SessionManager } = sdk;
     const modelRegistry = ctx.modelRegistry as any;
     const model = ctx.model;
     if (!model) throw new Error("no active model on the host session");
@@ -89,25 +171,13 @@ function makeSessionRunner(ctx: ExtensionContext, cfg?: A2AConfig): SessionRunne
     // (task #470, incident f4b6578c). childRetrySettings() lifts it to a
     // bounded 3 retries / short backoff (~7s of coverage), converting the
     // channel blip into a blip. See lib/retry.ts.
-    const settingsManager = SettingsManager.inMemory({
-      compaction: { enabled: true, keepRecentTokens },
-      retry: childRetrySettings(),
-    });
-    // The loader must NOT receive the inMemory settingsManager: it would then
-    // resolve zero extension packages and the child session would run without
-    // any host extensions (pi-model-tools' ds-anchor bootstrap included).
-    // Letting DefaultResourceLoader fall back to SettingsManager.create(cwd,
-    // agentDir) loads the real on-disk settings/packages — the same path
-    // pi-subagent's runner uses.
-    const resourceLoader = new DefaultResourceLoader({
+    const projectTrusted = (ctx as any).isProjectTrusted?.() === true;
+    const { settingsManager, resourceLoader } = await createChildSessionManagers(sdk, {
       cwd,
       agentDir: sdk.getAgentDir(),
-    });
-    await resourceLoader.reload({
-      // Forward the host's trust decision so project-local (.pi/) extensions
-      // load in child sessions when the user already trusted the project —
-      // same behavior as pi-subagent's runner; never prompt (no UI).
-      resolveProjectTrust: async () => (ctx as any).isProjectTrusted?.() ?? false,
+      keepRecentTokens,
+      projectTrusted,
+      defaultTools,
     });
     // Persist the child's transcript (fleet task #252). Stock pi-a2a ran
     // children on SessionManager.inMemory, so a dispatched worker that
@@ -1074,7 +1144,7 @@ export default function a2aExtension(pi: ExtensionAPI): void {
                 ctx: ectx,
                 cwd: ectx.cwd,
                 piDir: piDir(),
-                runner: makeSessionRunner(ectx, fresh),
+                runner: makeSessionRunner(ectx, fresh, pi.getSettings?.()?.defaultTools),
                 api: pi,
                 onActivity: (a) => broadcastActivity(pi, ectx, fresh, a),
                 onStatus: statusSink(pi, ectx),
@@ -1116,7 +1186,7 @@ export default function a2aExtension(pi: ExtensionAPI): void {
             ctx: ectx,
             cwd: ectx.cwd,
             piDir: piDir(),
-            runner: makeSessionRunner(ectx, cfg),
+            runner: makeSessionRunner(ectx, cfg, pi.getSettings?.()?.defaultTools),
             api: pi,
             onActivity: (a) => broadcastActivity(pi, ectx, cfg, a),
             onStatus: statusSink(pi, ectx),
@@ -1215,7 +1285,7 @@ export default function a2aExtension(pi: ExtensionAPI): void {
         ctx,
         cwd: ctx.cwd,
         piDir: piDir(),
-        runner: makeSessionRunner(ctx, cfg),
+        runner: makeSessionRunner(ctx, cfg, pi.getSettings?.()?.defaultTools),
         api: pi,
         onActivity: (a) => broadcastActivity(pi, ctx, cfg, a),
         onStatus: statusSink(pi, ctx),
