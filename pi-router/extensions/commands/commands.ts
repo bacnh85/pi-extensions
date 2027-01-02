@@ -134,11 +134,11 @@ export function registerCommands(pi: ExtensionAPI): void {
         return;
       }
 
-      // blockedKind is Pi >=1.6.1 (OSC 7501); cast stays clean on older 0.99.x types.
+      // blockedKind is Pi >=1.6.1 (OSC 7501).
       const choice = await ctx.ui.select(
         "Select router model:",
         matches,
-        { blockedKind: "question" } as Parameters<typeof ctx.ui.select>[2],
+        { blockedKind: "question" },
       );
       if (choice) {
         const ok = await trySelect(choice);

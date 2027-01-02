@@ -137,7 +137,7 @@ export interface WatcherHost {
   /** Error/status toast, liveness-gated by the caller (never leaks into a replaced session). */
   notify(message: string): void;
   /** Optional usage sink for secondary advisor calls (feature-detected pi.appendUsage). */
-  appendUsage?(record: { kind: string; provider: string; model: string; usage: IsolatedUsageRecord["usage"]; note?: string }): void;
+  appendUsage?(record: IsolatedUsageRecord, note?: string): void;
 }
 
 /** Injectable isolated-model call — defaults to the chain runner; tests pass a fake. */
@@ -173,14 +173,8 @@ export async function reviewTurn(rt: WatcherRuntime, ctx: ExtensionContext, host
           content: [{ type: "text", text: `<transcript>${evidence}</transcript>\n\nReview the latest turn. Reply with one strict-JSON note line or empty output.` }],
           timestamp: Date.now(),
         }],
-      }, undefined, undefined, undefined, undefined, (usageRecord) => {
-        host.appendUsage?.({
-          kind: "advisor",
-          provider: usageRecord.provider,
-          model: usageRecord.model,
-          usage: usageRecord.usage,
-          note: "watch",
-        });
+      }, {
+        onUsage: (usageRecord) => { host.appendUsage?.(usageRecord, "watch"); },
       });
       raw = result.text;
       rt.stats.lastModel = result.model;

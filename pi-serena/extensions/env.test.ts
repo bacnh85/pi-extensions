@@ -8,12 +8,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect } from "chai";
-import { loadDotenvValues, piConfigDirs } from "./lib/env";
+import { envFileCandidates, loadDotenvValues } from "./lib/env";
 import { agentDirs } from "./lib/trust";
 
 /**
  * Create an isolated temp dir; point PI_CODING_AGENT_DIR at a "global" subdir
- * so piConfigDirs() resolves inside the temp dir instead of the developer's
+ * so agentDirs() resolves inside the temp dir instead of the developer's
  * real ~/.pi/agent (which may contain SERENA_* keys and would make tests
  * environmentally fragile). Restored in finally.
  */
@@ -178,16 +178,20 @@ describe("loadDotenvValues", () => {
     });
   });
 
-  it("aligns piConfigDirs() with trust.ts agentDirs() including whitespace PI_CODING_AGENT_DIR", () => {
+  it("uses trust.ts agentDirs() in envFileCandidates including whitespace PI_CODING_AGENT_DIR", () => {
     withTempDir((dir) => {
-      expect(piConfigDirs()).to.deep.equal(agentDirs());
+      const dirs = agentDirs();
+      expect(envFileCandidates(dir, false)).to.deep.equal(
+        dirs.flatMap((d) => [path.join(d, ".env.local"), path.join(d, ".env")]),
+      );
       process.env.PI_CODING_AGENT_DIR = "   ";
-      expect(piConfigDirs()).to.deep.equal(agentDirs());
-      expect(piConfigDirs()).to.deep.equal([
+      expect(agentDirs()).to.deep.equal([
         path.join(os.homedir(), ".pi", "agent"),
         path.join(os.homedir(), ".pi", "agents"),
       ]);
-      void dir;
+      expect(envFileCandidates(dir, false)).to.deep.equal(
+        agentDirs().flatMap((d) => [path.join(d, ".env.local"), path.join(d, ".env")]),
+      );
     });
   });
 });

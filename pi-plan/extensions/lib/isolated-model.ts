@@ -11,15 +11,27 @@ export interface IsolatedUsageRecord {
 
 export type OnIsolatedUsage = (record: IsolatedUsageRecord) => void;
 
+export interface RunIsolatedOptions {
+  onDelta?: (delta: string) => void;
+  signal?: AbortSignal;
+  reasoning?: string;
+  onUsage?: OnIsolatedUsage;
+}
+
+export function hasNonZeroUsage(usage: Usage): boolean {
+  return usage.totalTokens > 0 || (usage.cost?.total ?? 0) > 0;
+}
+
 export function appendSecondaryUsage(
   pi: { appendUsage?: (record: { kind: string; provider: string; model: string; usage: Usage; note?: string }) => void },
   kind: string,
   record: IsolatedUsageRecord,
   note?: string,
 ): void {
-  if (typeof pi.appendUsage === "function") {
+  if (typeof pi.appendUsage !== "function" || !hasNonZeroUsage(record.usage)) return;
+  try {
     pi.appendUsage({ kind, provider: record.provider, model: record.model, usage: record.usage, ...(note ? { note } : {}) });
-  }
+  } catch { /* best-effort usage reporting */ }
 }
 
 export interface IsolatedContext {
@@ -51,11 +63,9 @@ export async function runIsolated(
   ctx: ExtensionContext,
   modelId: string | undefined,
   context: IsolatedContext,
-  onDelta?: (delta: string) => void,
-  signal?: AbortSignal,
-  reasoning?: string,
-  onUsage?: OnIsolatedUsage,
+  opts: RunIsolatedOptions = {},
 ): Promise<string> {
+  const { onDelta, signal, reasoning, onUsage } = opts;
   const parsed = modelId ? parseModel(modelId) : undefined;
   if (modelId && !parsed) throw new Error(`Invalid model: ${modelId}`);
   const model = parsed ? ctx.modelRegistry.find(parsed.provider, parsed.id) : ctx.model;
@@ -77,8 +87,10 @@ export async function runIsolated(
     : streamSimple(model, transcript, streamOptions);
   for await (const event of response) if (event.type === "text_delta") onDelta?.(event.delta);
   const result = await response.result();
-  if (result.usage && onUsage) {
-    onUsage({ provider: model.provider, model: model.id, usage: result.usage });
+  if (result.usage && hasNonZeroUsage(result.usage) && onUsage) {
+    try {
+      onUsage({ provider: model.provider, model: model.id, usage: result.usage });
+    } catch { /* best-effort usage reporting */ }
   }
   if (result.stopReason !== "stop") throw new Error(result.errorMessage ?? `Model stopped: ${result.stopReason}`);
   return text(result);

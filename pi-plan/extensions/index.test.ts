@@ -4747,4 +4747,15 @@ describe("pi 1.12 compatibility (blockedKind, custom before_agent_start, appendU
     const withoutUsage = createFakePi(["read"]);
     await withoutUsage.commands.btw.handler("what happened?", makeModelCtx());
   });
+
+  it("session_shutdown removes the active workspace lease without throwing", async () => {
+    const state = createFakePi(["read"]);
+    const leasePath = path.join(TMP, ".pi", "agent", "pi-plan_leases", `${process.pid}.json`);
+    mkdirSync(path.dirname(leasePath), { recursive: true });
+    writeFileSync(leasePath, JSON.stringify({ pid: process.pid, cwd: process.cwd(), startedAt: Date.now() }));
+    assert.equal(existsSync(leasePath), true);
+
+    await state.handlers.session_shutdown?.[0]({}, fakeCtx({ hasUI: false, cwd: process.cwd() }));
+    assert.equal(existsSync(leasePath), false, "session_shutdown must remove the workspace lease file");
+  });
 });

@@ -5,13 +5,11 @@
 // - ColorValue formats: #RGB, #RRGGBB, oklch(...), okhsl(...), 0-255, ""
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { root, runValidator } from "./helpers.mjs";
 
-const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const reference = JSON.parse(readFileSync(join(root, "themes", "dark.json"), "utf8"));
 
 function withFixture(theme, fn) {
@@ -21,18 +19,6 @@ function withFixture(theme, fn) {
     fn(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-  }
-}
-
-function runValidator(fixtureDir) {
-  try {
-    execFileSync(process.execPath, [join(root, "scripts", "validate-themes.mjs"), fixtureDir], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    return { code: 0, stderr: "" };
-  } catch (e) {
-    return { code: e.status ?? 1, stderr: e.stderr ?? "" };
   }
 }
 

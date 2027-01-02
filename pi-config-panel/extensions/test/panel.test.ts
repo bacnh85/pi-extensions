@@ -459,6 +459,19 @@ describe("panel kernel", () => {
       model.handleInput("\x1b[13;1:3u"); // Enter release
       assert.equal(cfg.enabled, true, "Enter key release must not toggle again");
     });
+
+    it("ConfigPanelModel inline Input decodes shifted Kitty CSI-u and ignores key release", () => {
+      const cfg = DEFAULTS();
+      const model = new ConfigPanelModel(buildRows(cfg), null);
+      model.handleInput("\x1b[B"); // → port
+      model.handleInput("\x1b[B"); // → url
+      model.handleInput("\r"); // open inline Input
+      model.handleInput("\x1b[97:65;2u"); // Shift+a → 'A'
+      model.handleInput("\x1b[59:58;2u"); // Shift+; → ':'
+      model.handleInput("\x1b[97;1:3u"); // 'a' key release — ignored
+      model.handleInput("\r"); // commit
+      assert.equal(cfg.url, "A:");
+    });
   });
 
   describe("kindValue", () => {

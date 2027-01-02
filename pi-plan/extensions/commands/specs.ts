@@ -52,7 +52,7 @@ export function registerSpecs(pi: ExtensionAPI, activate: (file: string, ctx: Ex
       const context = await workspaceContext(ctx.cwd);
       showProgress("parsing context");
       showProgress("generating targets");
-      const content = await runIsolated(ctx, undefined, { systemPrompt: SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: `${context.prompt}\nINTENT\n${intent}` }], timestamp: Date.now() }] }, undefined, undefined, undefined, (rec) => appendSecondaryUsage(pi, "plan", rec, "specs"));
+      const content = await runIsolated(ctx, undefined, { systemPrompt: SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: `${context.prompt}\nINTENT\n${intent}` }], timestamp: Date.now() }] }, { onUsage: (rec) => appendSecondaryUsage(pi, "plan", rec, "specs") });
       showProgress("finalizing");
       const invalid = invalidExistingTargets(context, content);
       if (invalid.length) throw new Error(`Generated spec references invalid target(s): ${invalid.join(", ")}`);

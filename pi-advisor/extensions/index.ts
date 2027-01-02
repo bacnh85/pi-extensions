@@ -3,6 +3,7 @@ import { Box, Markdown, Text } from "@earendil-works/pi-tui";
 
 import { loadConfig, migrateLegacyAdvisorModel, saveModels } from "./lib/config";
 import { MAX_NOTE_LENGTH, isSeverity, sanitizeNote, type Severity } from "./lib/emission-guard";
+import { appendSecondaryUsage } from "./lib/isolated-model";
 import { REVIEW_ENTRY, createRuntime, latestEntryId, reseedCursor, reviewTurn, type IsolatedCall, type WatcherRuntime } from "./lib/watcher";
 import { registerAdvisor } from "./commands/advisor";
 
@@ -129,7 +130,7 @@ export default function piAdvisor(pi: ExtensionAPI): void {
       sendUserMessage: (content, options) => { if (live()) pi.sendUserMessage(content, options); },
       appendEntry: (customType, data) => { if (live()) pi.appendEntry(customType, data); },
       notify: (message) => { if (live()) ctx.ui.notify(message, "error"); },
-      appendUsage: (record) => { if (live() && typeof pi.appendUsage === "function") pi.appendUsage(record); },
+      appendUsage: (record, note) => { if (live()) appendSecondaryUsage(pi, "advisor", record, note); },
     }, testIsolated).catch((err) => { if (live()) ctx.ui.notify(`Advisor review failed: ${String(err)}`, "error"); });
   });
 

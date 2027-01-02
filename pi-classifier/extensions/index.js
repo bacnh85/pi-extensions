@@ -258,8 +258,7 @@ function appendClassifierUsage(pi, settings, rawUsage, note) {
   const input = tok(rawUsage.input_tokens);
   const output = tok(rawUsage.output_tokens);
   const totalTokens = input + output;
-  const totalCost = 0;
-  if (totalTokens === 0 && totalCost === 0) return;
+  if (totalTokens === 0) return;
   try {
     pi.appendUsage({
       kind: "classifier",
@@ -271,7 +270,7 @@ function appendClassifierUsage(pi, settings, rawUsage, note) {
         cacheRead: 0,
         cacheWrite: 0,
         totalTokens,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: totalCost },
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
       },
       ...(note ? { note } : {}),
     });

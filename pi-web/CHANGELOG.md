@@ -2,6 +2,7 @@
 
 ## 0.18.1 (2027-01-01)
 
+- Security: `gemini-auth.ts` now passes `includeCwd = false` to `findEnvValue()` for `GEMINI_WEB_COOKIE_STORE`, `GEMINI_WEB_KEEPALIVE`, and `GEMINI_WEB_ROTATE_INTERVAL_MS` (matching `chatgpt.ts`), preventing untrusted repos' `.env*` files from redirecting cookie storage or arming background rotation.
 - Backport from `ceulen`: `before_agent_start` now unions `systemPromptOptions.selectedTools` with `pi.getActiveTools()` while respecting `hiddenTools` (fixes real Pi runtime where `selectedTools` omits extension tools), and `session_shutdown` now calls `stopKeepalive()` to clear any armed Gemini keepalive timer.
 - Pi 1.12 compatibility: add regression coverage for custom-message `before_agent_start` events, add `tsconfig.json` + `typecheck` script (`tsc --noEmit`) with `typescript` devDependency, fix strict TypeScript errors across `cdp.ts`, `gemini.ts`, and unit tests, and refresh lockfile to `@earendil-works/pi-coding-agent@1.12.0`.
 

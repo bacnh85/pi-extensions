@@ -1991,7 +1991,10 @@ export default function piPlanExtension(pi: ExtensionAPI): void {
     },
     sendUserMessage: (content, options) => pi.sendUserMessage(content, options),
     sendMessage: (message) => pi.sendMessage(message),
-    appendUsage: (record) => { if (typeof pi.appendUsage === "function") pi.appendUsage(record); },
+    appendUsage: (record) => {
+      if (typeof pi.appendUsage !== "function") return;
+      try { pi.appendUsage(record); } catch { /* best-effort usage reporting */ }
+    },
   };
   registerGoal(pi, goalAccessors);
   registerBtw(pi);

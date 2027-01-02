@@ -61,8 +61,11 @@ export async function chooseModel(ctx: ExtensionContext, currentRef?: string, hi
     getModel: (provider: string, id: string) => ctx.modelRegistry.find(provider, id),
     getError: () => ctx.modelRegistry.getError(),
   };
-  return ctx.ui.custom((tui, _theme, _keybindings, done) => new ModelSelectorComponent(
-    tui, current, runtime as any, [],
-    (model: Model) => done(modelRef(model)), () => done(undefined), hint,
-  ));
+  return ctx.ui.custom(
+    (tui, _theme, _keybindings, done) => new ModelSelectorComponent(
+      tui, current, runtime as any, [],
+      (model: Model) => done(modelRef(model)), () => done(undefined), hint,
+    ),
+    { blocked: { kind: "question", message: hint ? `Select advisor model (${hint})` : "Select advisor model" } },
+  );
 }

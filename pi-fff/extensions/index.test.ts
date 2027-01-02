@@ -334,21 +334,36 @@ describe("pi-fff tools", () => {
     expect(calls).to.equal(0);
   });
 
-  it("fetches a runner-up for resolve_file limit 1 and strips leading @", async () => {
-    let query = "";
+  it("fetches a runner-up for resolve_file limit 1 and falls back to stripped leading @", async () => {
+    const queries: string[] = [];
     let pageSize = 0;
     const finder = fakeFinder({
       fileSearch(q: string, options: any) {
-        query = q;
+        queries.push(q);
         pageSize = options.pageSize;
+        if (q.startsWith("@")) return search([]);
         return search([item("src/a.ts"), item("src/b.ts")], 2, [{ total: 10 }, { total: 9 }]);
       },
     });
     const result = await run(harness(finder).tools.get("resolve_file"), { pattern: "@src/a", limit: 1 });
-    expect(query).to.equal("src/a");
+    expect(queries).to.deep.equal(["@src/a", "src/a"]);
     expect(pageSize).to.equal(2);
     expect(result.details.resolved).to.equal(false);
     expect(text(result)).to.include("src/a.ts").and.not.include("src/b.ts");
+  });
+
+  it("preserves literal leading @ in resolve_file when the literal query matches", async () => {
+    const queries: string[] = [];
+    const finder = fakeFinder({
+      fileSearch(q: string) {
+        queries.push(q);
+        return search([item("@scoped/a.ts")]);
+      },
+    });
+    const result = await run(harness(finder).tools.get("resolve_file"), { pattern: "@scoped/a.ts" });
+    expect(queries).to.deep.equal(["@scoped/a.ts"]);
+    expect(result.details.resolved).to.equal(true);
+    expect(text(result)).to.include("@scoped/a.ts");
   });
 
   it("keeps related files in the resolved file directory with the same normalized stem", async () => {
@@ -356,7 +371,8 @@ describe("pi-fff tools", () => {
     const finder = fakeFinder({
       fileSearch(query: string) {
         queries.push(query);
-        if (queries.length === 1) return search([item("src/Chart.tsx")]);
+        if (query === "@src/Chart.tsx") return search([]);
+        if (query === "src/Chart.tsx") return search([item("src/Chart.tsx")]);
         return search([
           item("src/Chart.test.tsx"),
           item("src/Chart.module.css"),
@@ -367,13 +383,26 @@ describe("pi-fff tools", () => {
       },
     });
     const result = await run(harness(finder).tools.get("related_files"), { path: "@src/Chart.tsx" });
-    expect(queries[0]).to.equal("src/Chart.tsx");
-    expect(queries[1]).to.equal("src/ Chart");
+    expect(queries).to.deep.equal(["@src/Chart.tsx", "src/Chart.tsx", "src/ Chart"]);
     expect(result.details.related).to.deep.equal([
       "src/Chart.test.tsx",
       "src/Chart.module.css",
       "src/Chart.types.ts",
     ]);
+  });
+
+  it("preserves literal leading @ in related_files when the literal query matches", async () => {
+    const queries: string[] = [];
+    const finder = fakeFinder({
+      fileSearch(query: string) {
+        queries.push(query);
+        if (query === "@scoped/Chart.tsx") return search([item("@scoped/Chart.tsx")]);
+        return search([item("@scoped/Chart.test.tsx")]);
+      },
+    });
+    const result = await run(harness(finder).tools.get("related_files"), { path: "@scoped/Chart.tsx" });
+    expect(queries).to.deep.equal(["@scoped/Chart.tsx", "@scoped/ Chart"]);
+    expect(result.details.related).to.deep.equal(["@scoped/Chart.test.tsx"]);
   });
 
   it("makes concurrent callers await the same initial scan", async () => {

@@ -75,7 +75,7 @@ async function askBtw(ctx: ExtensionContext, model: string | undefined, query: s
   return runIsolated(ctx, model, {
     systemPrompt,
     messages: [{ role: "user", content: [{ type: "text", text: query }], timestamp: Date.now() }],
-  }, undefined, signal, undefined, onUsage);
+  }, { signal, onUsage });
 }
 
 export function registerBtw(pi: ExtensionAPI): void {

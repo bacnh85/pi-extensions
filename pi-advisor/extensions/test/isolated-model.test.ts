@@ -106,10 +106,7 @@ describe("runIsolatedChain candidate deadline", () => {
       fakeCtx(provider) as never,
       [MODEL, MODEL],
       { systemPrompt: "s", messages: [] },
-      undefined,
-      undefined,
-      undefined,
-      100,
+      { timeoutMs: 100 },
     );
     assert.equal(result.text, "ok");
     assert.equal(result.model, MODEL);
@@ -127,10 +124,7 @@ describe("runIsolatedChain candidate deadline", () => {
       fakeCtx(provider) as never,
       [MODEL],
       { systemPrompt: "s", messages: [] },
-      undefined,
-      undefined,
-      undefined,
-      100,
+      { timeoutMs: 100 },
     );
     assert.equal(result.text, "slow-ok");
     assert.equal(calls, 1);
@@ -146,7 +140,7 @@ describe("runIsolatedChain candidate deadline", () => {
     const controller = new AbortController();
     setTimeout(() => controller.abort(), 50);
     await assert.rejects(
-      runIsolatedChain(fakeCtx(provider) as never, [MODEL, MODEL], { systemPrompt: "s", messages: [] }, undefined, controller.signal),
+      runIsolatedChain(fakeCtx(provider) as never, [MODEL, MODEL], { systemPrompt: "s", messages: [] }, { signal: controller.signal }),
       /CANDIDATE-ABORT-MARKER/,
     );
     // The ORIGINAL candidate error must surface (exact-marker match above):
@@ -269,11 +263,7 @@ describe("runIsolatedChain usage reporting", () => {
       fakeCtx(provider) as never,
       [MODEL],
       { systemPrompt: "s", messages: [] },
-      undefined,
-      undefined,
-      undefined,
-      100,
-      (record) => seen.push(record),
+      { timeoutMs: 100, onUsage: (record) => seen.push(record) },
     );
     assert.equal(result.text, "hi");
     assert.deepEqual(seen, [{ provider: "fake", model: "timeout-model", usage }]);
@@ -286,13 +276,51 @@ describe("runIsolatedChain usage reporting", () => {
       fakeCtx(provider) as never,
       [MODEL],
       { systemPrompt: "s", messages: [] },
-      undefined,
-      undefined,
-      undefined,
-      100,
-      (record) => seen.push(record),
+      { timeoutMs: 100, onUsage: (record) => seen.push(record) },
     );
     assert.deepEqual(seen, []);
+  });
+
+  it("skips zero-token/zero-cost usage records including on non-stop responses", async () => {
+    const zeroUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+    const seen: unknown[] = [];
+    const provider: FakeProvider = () => ({
+      [Symbol.asyncIterator]() { return (async function* () {})(); },
+      async result() { return { stopReason: "error", content: [], usage: zeroUsage }; },
+    });
+    await assert.rejects(
+      () => runIsolatedChain(
+        fakeCtx(provider) as never,
+        [MODEL],
+        { systemPrompt: "s", messages: [] },
+        { timeoutMs: 100, onUsage: (record) => seen.push(record) },
+      ),
+      /Model stopped: error/,
+    );
+    assert.deepEqual(seen, []);
+  });
+
+  it("does not fail or fall through to the next candidate when onUsage throws", async () => {
+    const usage = { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.001 } };
+    let calls = 0;
+    const provider: FakeProvider = () => {
+      calls++;
+      return {
+        [Symbol.asyncIterator]() { return (async function* () { yield { type: "text_delta", delta: "done" }; })(); },
+        async result() { return { stopReason: "stop", content: [{ type: "text", text: "done" }], usage }; },
+      };
+    };
+    const result = await runIsolatedChain(
+      fakeCtx(provider) as never,
+      [MODEL, MODEL],
+      { systemPrompt: "s", messages: [] },
+      {
+        timeoutMs: 100,
+        onUsage: () => { throw new Error("appendUsage boom"); },
+      },
+    );
+    assert.equal(result.text, "done");
+    assert.equal(calls, 1, "throwing onUsage must not trigger fallback retry");
   });
 
   it("reports usage for non-stop responses including failed fallback candidates", async () => {
@@ -317,11 +345,7 @@ describe("runIsolatedChain usage reporting", () => {
       fakeCtx(provider) as never,
       [MODEL, MODEL],
       { systemPrompt: "s", messages: [] },
-      undefined,
-      undefined,
-      undefined,
-      100,
-      (record) => seen.push(record),
+      { timeoutMs: 100, onUsage: (record) => seen.push(record) },
     );
     assert.equal(result.text, "ok");
     assert.deepEqual(seen, [

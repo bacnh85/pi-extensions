@@ -9,14 +9,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { agentDirs, isProjectTrusted } from "./trust";
 
-export function piConfigDirs(): string[] {
-  return agentDirs();
-}
-
 export function envFileCandidates(cwd = process.cwd(), includeCwd = true): string[] {
   return [
     ...(includeCwd ? [path.resolve(cwd, ".env.local"), path.resolve(cwd, ".env")] : []),
-    ...piConfigDirs().flatMap((dir) => [path.join(dir, ".env.local"), path.join(dir, ".env")]),
+    ...agentDirs().flatMap((dir) => [path.join(dir, ".env.local"), path.join(dir, ".env")]),
   ];
 }
 

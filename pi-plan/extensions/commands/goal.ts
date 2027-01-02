@@ -102,7 +102,7 @@ async function evaluateGoal(ctx: ExtensionContext, model: string | undefined, go
       content: [{ type: "text", text: `${buildGoalTranscript(ctx)}\n\nGOAL CONDITION:\n${goal.condition}\n\nHas the goal condition been met based on the surfaced conversation above? Reply with strict JSON only.` }],
       timestamp: Date.now(),
     }],
-  }, undefined, undefined, undefined, onUsage);
+  }, { onUsage });
   return parseEvaluation(raw);
 }
 

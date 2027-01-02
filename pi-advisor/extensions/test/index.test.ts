@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it, before, after } from "mocha";
 import piAdvisor, { __setIsolatedForTest } from "../index";
+import { chooseModel } from "../lib/model-picker";
 
 // Redirect the homedir so config writes never touch real user settings.
 let realHome: string | undefined;
@@ -469,8 +470,8 @@ describe("index wiring", () => {
 
   it("records secondary usage via pi.appendUsage on watch review and advisor tool, and skips when absent", async () => {
     const sampleUsage = { input: 50, output: 10, cacheRead: 0, cacheWrite: 0, totalTokens: 60, cost: { input: 0.001, output: 0.001, cacheRead: 0, cacheWrite: 0, total: 0.002 } };
-    __setIsolatedForTest(async (_ctx, _models, _context, _onDelta, _signal, _reasoning, _timeoutMs, onUsage) => {
-      onUsage?.({ provider: "test", model: "advisor-model", usage: sampleUsage });
+    __setIsolatedForTest(async (_ctx, _models, _context, opts) => {
+      opts?.onUsage?.({ provider: "test", model: "advisor-model", usage: sampleUsage });
       return { text: '{"severity":"nit","note":"Check edge case in foo.ts line 12"}', model: "test/advisor-model" };
     });
     try {
@@ -544,5 +545,23 @@ describe("index wiring", () => {
     await fire(withoutUsage.pi, withoutUsage.state, "session_start", ctx2);
     const res2 = await withoutUsage.state.tools.get("advisor").execute("tc2", {}, undefined, undefined, ctx2);
     assert.ok(res2.content[0].text.includes("Look at foo.ts"));
+  });
+
+  it("chooseModel passes OSC 7501 blocked question metadata to ctx.ui.custom", async () => {
+    let seenOpts: any;
+    const ctx: any = {
+      mode: "tui",
+      modelRegistry: { getAvailable: () => [], find: () => undefined, refresh: async () => {}, getError: () => undefined },
+      ui: {
+        custom: async (_factory: any, opts?: any) => {
+          seenOpts = opts;
+          return undefined;
+        },
+      },
+    };
+    await chooseModel(ctx, undefined, "fast");
+    assert.deepEqual(seenOpts, { blocked: { kind: "question", message: "Select advisor model (fast)" } });
+    await chooseModel(ctx);
+    assert.deepEqual(seenOpts, { blocked: { kind: "question", message: "Select advisor model" } });
   });
 });

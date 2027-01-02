@@ -27,21 +27,6 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, SelectList, Spacer, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-
-// Local Google-compatible string enum schema preserving TypeBox Static<T> inference
-// on Pi 1.12+, where pi-ai's StringEnum returns pi-schema's Schema<T> (widens to unknown).
-function stringEnum<T extends readonly string[]>(
-  values: T,
-  options?: { description?: string; default?: T[number] },
-) {
-  return Type.Unsafe<T[number]>({
-    type: "string",
-    enum: [...values],
-    ...(options?.description !== undefined ? { description: options.description } : {}),
-    ...(options?.default !== undefined ? { default: options.default } : {}),
-  });
-}
-
 import { type AgentColor, type AgentConfig, type AgentScope, discoverAgents, formatAgentList, getModelCandidates, invalidateAgentCache } from "./agents.ts";
 import {
   type SubAgentProgress,
@@ -134,6 +119,20 @@ import {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+// Local Google-compatible string enum schema preserving TypeBox Static<T> inference
+// on Pi 1.12+, where pi-ai's StringEnum returns pi-schema's Schema<T> (widens to unknown).
+function stringEnum<T extends readonly string[]>(
+  values: T,
+  options?: { description?: string; default?: T[number] },
+) {
+  return Type.Unsafe<T[number]>({
+    type: "string",
+    enum: [...values],
+    ...(options?.description !== undefined ? { description: options.description } : {}),
+    ...(options?.default !== undefined ? { default: options.default } : {}),
+  });
+}
 
 /** Namespace for trusted configuration loaded from pi settings, never from tool params. */
 function getTrustedConfig(ctx: ExtensionContext): { allowUnconfirmedProjectAgents: boolean; allowExternalCwd: boolean } {
@@ -2300,7 +2299,7 @@ export default function (pi: ExtensionAPI) {
         invalidate: () => container.invalidate(),
         handleInput: (data: string) => { selectList.handleInput(data); tui.requestRender(); },
       };
-    }, { overlay: true });
+    }, { overlay: true, blocked: { kind: "question", message: "Select subagent" } });
   }
 
   // Helper: show thread viewer as overlay so editor remains visible.

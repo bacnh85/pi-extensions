@@ -2,7 +2,7 @@
 
 ## 0.9.1 (2027-01-01)
 
-- Pi 1.12 compatibility: backport literal leading-`@` path preservation in `normalizePathConstraint` (from `ceulen`) — existing `@`-prefixed paths on disk (e.g. `@scope/pkg`, `@notes.md`) keep their leading `@`, while missing paths continue stripping `@` mention syntax.
+- Pi 1.12 compatibility: backport literal leading-`@` path preservation in `normalizePathConstraint` and `fileSearchWithAtFallback` in `resolve_file` / `related_files` (from `ceulen`) — existing `@`-prefixed paths on disk and literal `@`-prefixed file matches keep their leading `@`, falling back to stripped `@` mention syntax only when no literal match exists.
 - Refresh lockfile to `@earendil-works/pi-coding-agent@1.12.0` / `@earendil-works/pi-tui@1.12.0` and verify `npm run typecheck`.
 
 ## 0.9.0 (2026-10-10)

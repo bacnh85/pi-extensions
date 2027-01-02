@@ -468,7 +468,7 @@ export default function evolveExtension(pi: ExtensionAPI) {
   pi.on("before_agent_start", async (event: any, ctx: any) => {
     // Pi 1.12+: before_agent_start is a union of user and custom-message events;
     // custom-message events omit `prompt`. Safe on Pi 1.0–1.12.
-    if (!event || event.messageType === "custom" || !("prompt" in event) || typeof event.prompt !== "string") return;
+    if (!event || event.messageType === "custom" || typeof event.prompt !== "string") return;
     const settings = readEvolveSettings(ctx?.cwd, ctx?.isProjectTrusted?.() === true);
     if (!settings.enabled) return;
     // Always add the evolve header so the agent knows reflect/save exist.

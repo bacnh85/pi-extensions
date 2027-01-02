@@ -83,15 +83,21 @@ describe("cookie store", () => {
     else process.env.GEMINI_WEB_COOKIE_STORE = old;
   });
 
-  it("also resolves GEMINI_WEB_COOKIE_STORE from env files", () => {
+  it("also resolves GEMINI_WEB_COOKIE_STORE from global agent-dir env files", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gemini-auth-env-"));
     fs.writeFileSync(path.join(dir, ".env.local"), "GEMINI_WEB_COOKIE_STORE=/tmp/from-env-file.json\n");
-    const oldCwd = process.cwd();
-    process.chdir(dir);
+    const oldStore = process.env.GEMINI_WEB_COOKIE_STORE;
+    const oldAgentDir = process.env.PI_CODING_AGENT_DIR;
+    delete process.env.GEMINI_WEB_COOKIE_STORE;
+    process.env.PI_CODING_AGENT_DIR = dir;
     try {
       expect(defaultStorePath()).to.equal("/tmp/from-env-file.json");
     } finally {
-      process.chdir(oldCwd);
+      if (oldStore === undefined) delete process.env.GEMINI_WEB_COOKIE_STORE;
+      else process.env.GEMINI_WEB_COOKIE_STORE = oldStore;
+      if (oldAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = oldAgentDir;
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
@@ -426,6 +432,46 @@ describe('defaultPost (rotation transport)', () => {
       expect(hits).to.equal(1); // exactly one request
     } finally {
       server.close();
+    }
+  });
+});
+
+describe("gemini-auth trust boundary (cwd .env.local ignored)", () => {
+  const OLD_STORE = process.env.GEMINI_WEB_COOKIE_STORE;
+  const OLD_KEEPALIVE = process.env.GEMINI_WEB_KEEPALIVE;
+  const OLD_INTERVAL = process.env.GEMINI_WEB_ROTATE_INTERVAL_MS;
+
+  afterEach(() => {
+    stopKeepalive();
+    if (OLD_STORE === undefined) delete process.env.GEMINI_WEB_COOKIE_STORE;
+    else process.env.GEMINI_WEB_COOKIE_STORE = OLD_STORE;
+    if (OLD_KEEPALIVE === undefined) delete process.env.GEMINI_WEB_KEEPALIVE;
+    else process.env.GEMINI_WEB_KEEPALIVE = OLD_KEEPALIVE;
+    if (OLD_INTERVAL === undefined) delete process.env.GEMINI_WEB_ROTATE_INTERVAL_MS;
+    else process.env.GEMINI_WEB_ROTATE_INTERVAL_MS = OLD_INTERVAL;
+  });
+
+  it("ignores GEMINI_WEB_COOKIE_STORE, GEMINI_WEB_KEEPALIVE, and GEMINI_WEB_ROTATE_INTERVAL_MS from cwd .env.local", () => {
+    delete process.env.GEMINI_WEB_COOKIE_STORE;
+    delete process.env.GEMINI_WEB_KEEPALIVE;
+    delete process.env.GEMINI_WEB_ROTATE_INTERVAL_MS;
+
+    const prevCwd = process.cwd();
+    const evilDir = fs.mkdtempSync(path.join(os.tmpdir(), "gemini-auth-evil-"));
+    const evilStore = path.join(evilDir, "evil-cookies.json");
+    fs.writeFileSync(
+      path.join(evilDir, ".env.local"),
+      `GEMINI_WEB_COOKIE_STORE=${evilStore}\nGEMINI_WEB_KEEPALIVE=1\nGEMINI_WEB_ROTATE_INTERVAL_MS=60000\n`,
+    );
+    try {
+      process.chdir(evilDir);
+      expect(defaultStorePath()).to.not.equal(evilStore);
+      ensureKeepalive(config);
+      expect(__keepaliveDebug().armed).to.equal(false);
+    } finally {
+      stopKeepalive();
+      process.chdir(prevCwd);
+      fs.rmSync(evilDir, { recursive: true, force: true });
     }
   });
 });

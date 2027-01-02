@@ -62,7 +62,7 @@ async function generateHandoff(
   return runIsolated(ctx, undefined, {
     systemPrompt: SYSTEM,
     messages: [{ role: "user", content: [{ type: "text", text: userText }], timestamp: Date.now() }],
-  }, undefined, signal, undefined, onUsage);
+  }, { signal, onUsage });
 }
 
 export function registerHandoff(pi: ExtensionAPI, state: HandoffState): void {
