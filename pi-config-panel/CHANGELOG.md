@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.12 - 2027-01-01
+
+### Added
+
+- `openConfigPanel()` now passes `blocked: { kind: "question", message }` to
+  `ctx.ui.custom()` for OSC 7501 program status reporting on Pi 1.6.1+.
+- `ConfigPanelModel.handleInput()` ignores Kitty key-release events when
+  delivered directly.
+
+### Changed
+
+- Bumped `@earendil-works/pi-tui` devDependency from `^0.99.2` to `^1.12.0`
+  and refreshed `package-lock.json` (peers stay `*`; resolved
+  `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` to `1.12.0`,
+  removing the duplicate nested `pi-tui@0.99.2` that caused a
+  `KeybindingsManager` type mismatch under `tsc --noEmit`).
+- Removed unused private `ConfigPanelModel.scroll` field.
+
 ## 0.1.11 - 2026-09-30
 
 - Docs: README API table now lists the exported `ConfigPanelOpts<T>`, `PanelRowKind`, and `PanelCompletionItem`.

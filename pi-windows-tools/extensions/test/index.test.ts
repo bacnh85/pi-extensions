@@ -77,4 +77,25 @@ describe("extension registration", () => {
     expect(prompts).to.equal(2);
     process.env.PI_WINDOWS_TOOLS_ENABLED = old;
   });
+
+  it("approval prompt passes blockedKind: 'permission' to ctx.ui.select (Pi 1.6.1)", async () => {
+    const old = process.env.PI_WINDOWS_TOOLS_ENABLED;
+    delete process.env.PI_WINDOWS_TOOLS_ENABLED;
+    const f = fakePi();
+    piWindowsToolsExtension(f.api as any);
+    const tool = f.tools.find(tool => tool.name === "windows_shell_exec");
+    let capturedOpts: unknown;
+    await tool.execute("id", { command: "npm publish" }, new AbortController().signal, undefined, {
+      cwd: process.cwd(),
+      hasUI: true,
+      ui: {
+        select: async (_title: string, _opts: string[], dialogOpts?: unknown) => {
+          capturedOpts = dialogOpts;
+          return "Deny";
+        },
+      },
+    });
+    expect(capturedOpts).to.deep.equal({ blockedKind: "permission" });
+    process.env.PI_WINDOWS_TOOLS_ENABLED = old;
+  });
 });

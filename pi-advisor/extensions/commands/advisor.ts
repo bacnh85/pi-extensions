@@ -1,7 +1,7 @@
 import { buildSessionContext, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { fuzzyFilter } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { runIsolatedChain } from "../lib/isolated-model";
+import { appendSecondaryUsage, runIsolatedChain } from "../lib/isolated-model";
 import { canonicalEntry, chooseModel, exactModel, firstAvailable, modelRef, modelSearchText } from "../lib/model-picker";
 import { REVIEW_ENTRY, buildEvidence } from "../lib/watcher";
 import type { WatcherRuntime } from "../lib/watcher";
@@ -112,11 +112,15 @@ export function registerAdvisor(pi: ExtensionAPI, state: AdvisorState): void {
           content: [{ type: "text", text: `<transcript>${transcriptEvidence}</transcript>\n\nProvide strategic guidance for the executor.` }],
           timestamp: Date.now(),
         }],
-      }, (delta, forAttempt) => {
-        if (forAttempt !== attempt) { attempt = forAttempt; output = ""; }
-        output += delta;
-        onUpdate?.({ content: [{ type: "text", text: output }], details: { models } });
-      }, signal);
+      }, {
+        onDelta: (delta, forAttempt) => {
+          if (forAttempt !== attempt) { attempt = forAttempt; output = ""; }
+          output += delta;
+          onUpdate?.({ content: [{ type: "text", text: output }], details: { models } });
+        },
+        signal,
+        onUsage: (usageRecord) => appendSecondaryUsage(pi, "advisor", usageRecord, "consult"),
+      });
       return {
         content: [{ type: "text", text: `Advice from ${result.model}:\n${result.text}` }],
         details: { models, served: result.model },

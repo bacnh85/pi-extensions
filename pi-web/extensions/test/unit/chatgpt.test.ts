@@ -360,8 +360,9 @@ describe("auth retry", () => {
     const encode = (obj: unknown) => new TextEncoder().encode(`data: ${JSON.stringify(obj)}\n\ndata: [DONE]\n\n`);
     const okStream = async function* () { yield encode(sseText("recovered")); }();
     const fetch: SSEFetchLike = (async (_url, init) => {
-      apiCalls.push(init.headers.Authorization);
-      if (init.headers.Authorization === `Bearer ${staleToken}`) return { ok: false, status: 401, text: async () => JSON.stringify({ error: { message: "expired" } }) };
+      const auth = init?.headers?.Authorization ?? "";
+      apiCalls.push(auth);
+      if (auth === `Bearer ${staleToken}`) return { ok: false, status: 401, text: async () => JSON.stringify({ error: { message: "expired" } }) };
       return { ok: true, status: 200, body: okStream };
     }) as SSEFetchLike;
     return { staleAuth, refreshFetch, fetch, apiCalls, getRefreshed: () => refreshed };

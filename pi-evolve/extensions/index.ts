@@ -120,7 +120,7 @@ export default function evolveExtension(pi: ExtensionAPI) {
     async execute(_id, _params, _signal, _onUpdate, ctx) {
       const settings = readEvolveSettings(ctx.cwd, ctx?.isProjectTrusted?.() === true);
       if (!settings.enabled) {
-        return { content: [{ type: "text" as const, text: "pi-evolve is disabled (evolve.enabled=false)." }] };
+        return { content: [{ type: "text" as const, text: "pi-evolve is disabled (evolve.enabled=false)." }], details: {} };
       }
       const snapshot = buffer.snapshot();
       if (snapshot.length === 0) {
@@ -128,6 +128,7 @@ export default function evolveExtension(pi: ExtensionAPI) {
           content: [
             { type: "text" as const, text: "Trajectory buffer is empty — nothing to reflect on yet." },
           ],
+          details: {},
         };
       }
       const errors = snapshot.filter((e) => e.status === "error");
@@ -185,7 +186,7 @@ export default function evolveExtension(pi: ExtensionAPI) {
       }
       const settings = readEvolveSettings(ctx.cwd, ctx?.isProjectTrusted?.() === true);
       if (!settings.enabled) {
-        return { content: [{ type: "text" as const, text: "pi-evolve is disabled." }] };
+        return { content: [{ type: "text" as const, text: "pi-evolve is disabled." }], details: {} };
       }
       const { kind, trigger, lesson, anchors } = params as {
         kind: Learning["kind"];
@@ -465,6 +466,9 @@ export default function evolveExtension(pi: ExtensionAPI) {
 
   // Inject: recent/similar learnings digest at session start
   pi.on("before_agent_start", async (event: any, ctx: any) => {
+    // Pi 1.12+: before_agent_start is a union of user and custom-message events;
+    // custom-message events omit `prompt`. Safe on Pi 1.0–1.12.
+    if (!event || event.messageType === "custom" || typeof event.prompt !== "string") return;
     const settings = readEvolveSettings(ctx?.cwd, ctx?.isProjectTrusted?.() === true);
     if (!settings.enabled) return;
     // Always add the evolve header so the agent knows reflect/save exist.

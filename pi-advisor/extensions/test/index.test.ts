@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it, before, after } from "mocha";
 import piAdvisor, { __setIsolatedForTest } from "../index";
+import { chooseModel } from "../lib/model-picker";
 
 // Redirect the homedir so config writes never touch real user settings.
 let realHome: string | undefined;
@@ -444,5 +445,123 @@ describe("index wiring", () => {
     // kernel's whole-argument replacement preserves the first entry
     const chained = cmd.getArgumentCompletions("p/m1, m2").map((i: any) => i.value);
     assert.deepEqual(chained, ["p/m1, p/m2"], "post-comma completion preserves the typed head");
+  });
+
+  it("before_agent_start handles custom-message events without crashing", async () => {
+    const { pi, state } = createFakePi();
+    piAdvisor(pi);
+    await mkdir(path.join(TMP, ".pi", "agent"), { recursive: true });
+    await writeFile(path.join(TMP, ".pi", "agent", "settings.json"), JSON.stringify({
+      "pi-advisor": { models: ["test/advisor-model"] },
+    }));
+    const ctx = fakeCtx([]);
+    ctx.mode = "tui";
+    await fire(pi, state, "session_start", ctx);
+    const handler = state.eventHandlers.get("before_agent_start")?.[0];
+    assert.ok(handler);
+    const res = await handler({
+      type: "before_agent_start",
+      messageType: "custom",
+      message: { role: "custom", customType: "trigger", content: "wake", display: false, timestamp: 0 },
+      systemPrompt: "Base prompt",
+    }, ctx);
+    assert.ok(res?.systemPrompt?.includes("Advisor notes:"), "systemPrompt still injected for custom-message turns");
+  });
+
+  it("records secondary usage via pi.appendUsage on watch review and advisor tool, and skips when absent", async () => {
+    const sampleUsage = { input: 50, output: 10, cacheRead: 0, cacheWrite: 0, totalTokens: 60, cost: { input: 0.001, output: 0.001, cacheRead: 0, cacheWrite: 0, total: 0.002 } };
+    __setIsolatedForTest(async (_ctx, _models, _context, opts) => {
+      opts?.onUsage?.({ provider: "test", model: "advisor-model", usage: sampleUsage });
+      return { text: '{"severity":"nit","note":"Check edge case in foo.ts line 12"}', model: "test/advisor-model" };
+    });
+    try {
+      await mkdir(path.join(TMP, ".pi", "agent"), { recursive: true });
+      await writeFile(path.join(TMP, ".pi", "agent", "settings.json"), JSON.stringify({
+        "pi-advisor": { models: ["test/advisor-model"], watch: { enabled: true, minToolCalls: 0, immuneTurns: 0 } },
+      }));
+
+      // With pi.appendUsage present
+      const usageCalls: any[] = [];
+      const withUsage = createFakePi();
+      withUsage.pi.appendUsage = (rec: any) => usageCalls.push(rec);
+      piAdvisor(withUsage.pi);
+      const ctx = fakeCtx(toolCalls(1), "u1");
+      ctx.mode = "tui";
+      await fire(withUsage.pi, withUsage.state, "session_start", ctx);
+      ctx.sessionManager.getEntries = () => toolCalls(2);
+      await fire(withUsage.pi, withUsage.state, "agent_settled", ctx);
+      assert.equal(usageCalls.length, 1);
+      assert.deepEqual(usageCalls[0], { kind: "advisor", provider: "test", model: "advisor-model", usage: sampleUsage, note: "watch" });
+
+      // Without pi.appendUsage (older Pi 1.0-1.7)
+      const withoutUsage = createFakePi();
+      piAdvisor(withoutUsage.pi);
+      const ctx2 = fakeCtx(toolCalls(1), "u2");
+      ctx2.mode = "tui";
+      await fire(withoutUsage.pi, withoutUsage.state, "session_start", ctx2);
+      ctx2.sessionManager.getEntries = () => toolCalls(2);
+      await fire(withoutUsage.pi, withoutUsage.state, "agent_settled", ctx2);
+      // Must not throw and review still delivers
+      assert.equal(withoutUsage.state.userMessages.length, 1);
+    } finally {
+      __setIsolatedForTest(undefined);
+    }
+  });
+
+  it("records secondary usage via pi.appendUsage on the on-demand advisor tool and skips when absent", async () => {
+    const sampleUsage = { input: 80, output: 20, cacheRead: 0, cacheWrite: 0, totalTokens: 100, cost: { input: 0.001, output: 0.001, cacheRead: 0, cacheWrite: 0, total: 0.002 } };
+    await mkdir(path.join(TMP, ".pi", "agent"), { recursive: true });
+    await writeFile(path.join(TMP, ".pi", "agent", "settings.json"), JSON.stringify({
+      "pi-advisor": { models: ["fake/adv"] },
+    }));
+    const makeCtx = () => {
+      const ctx = fakeCtx(toolCalls(1), "consult-1");
+      ctx.modelRegistry.getAvailable = () => [{ provider: "fake", id: "adv", contextWindow: 32_768 }];
+      ctx.modelRegistry.find = () => ({ provider: "fake", id: "adv", contextWindow: 32_768 });
+      ctx.modelRegistry.getApiKeyAndHeaders = async () => ({ ok: true, apiKey: "k", headers: {}, env: {} });
+      ctx.modelRegistry.getRegisteredProviderConfig = () => ({
+        streamSimple: () => ({
+          async *[Symbol.asyncIterator]() { yield { type: "text_delta", delta: "Look at foo.ts" }; },
+          result: async () => ({ stopReason: "stop", content: [{ type: "text", text: "Look at foo.ts" }], usage: sampleUsage }),
+        }),
+      });
+      return ctx;
+    };
+
+    const recorded: any[] = [];
+    const withUsage = createFakePi();
+    withUsage.pi.appendUsage = (rec: any) => recorded.push(rec);
+    piAdvisor(withUsage.pi);
+    const ctx = makeCtx();
+    await fire(withUsage.pi, withUsage.state, "session_start", ctx);
+    const tool = withUsage.state.tools.get("advisor");
+    const res = await tool.execute("tc1", {}, undefined, undefined, ctx);
+    assert.ok(res.content[0].text.includes("Look at foo.ts"));
+    assert.deepEqual(recorded, [{ kind: "advisor", provider: "fake", model: "adv", usage: sampleUsage, note: "consult" }]);
+
+    const withoutUsage = createFakePi();
+    piAdvisor(withoutUsage.pi);
+    const ctx2 = makeCtx();
+    await fire(withoutUsage.pi, withoutUsage.state, "session_start", ctx2);
+    const res2 = await withoutUsage.state.tools.get("advisor").execute("tc2", {}, undefined, undefined, ctx2);
+    assert.ok(res2.content[0].text.includes("Look at foo.ts"));
+  });
+
+  it("chooseModel passes OSC 7501 blocked question metadata to ctx.ui.custom", async () => {
+    let seenOpts: any;
+    const ctx: any = {
+      mode: "tui",
+      modelRegistry: { getAvailable: () => [], find: () => undefined, refresh: async () => {}, getError: () => undefined },
+      ui: {
+        custom: async (_factory: any, opts?: any) => {
+          seenOpts = opts;
+          return undefined;
+        },
+      },
+    };
+    await chooseModel(ctx, undefined, "fast");
+    assert.deepEqual(seenOpts, { blocked: { kind: "question", message: "Select advisor model (fast)" } });
+    await chooseModel(ctx);
+    assert.deepEqual(seenOpts, { blocked: { kind: "question", message: "Select advisor model" } });
   });
 });

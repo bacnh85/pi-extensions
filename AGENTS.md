@@ -11,7 +11,7 @@ detail lives in `pi-<name>/README.md`.
 |---------|-------------|
 | **pi-router** | Connect to any OpenAI-compatible AI router via its /v1 API; `/login` for the key, `/router-config` panel, models auto-cached + refreshed. |
 | **pi-commandcode** | Command Code's OpenAI-compatible Provider API; `/login`, `/commandcode-config` panel, models auto-cached. |
-| **pi-classifier** | System One decision models (Jev) — `classify` tool, `/classifier-config`, opt-in Jev-gated permission auto-approve. |
+| **pi-classifier** | System One decision models (Jev) — `classify` tool, `/classifier-config`, default on Jev-gated permission auto-approve. |
 | **pi-checkpoint** | Git-backed undo/redo — `/undo` rolls back a message AND its file changes. |
 | **pi-cron** | Scheduled jobs — cron-style prompts fire into the live session; `cron export` emits crontab lines. |
 | **pi-notify** | Desktop notifications + sounds on completion, errors, questions; cross-platform. |

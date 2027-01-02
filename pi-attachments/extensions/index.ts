@@ -135,6 +135,12 @@ export default function piAttachments(pi: ExtensionAPI): void {
     updateWidget();
   });
 
+  // Clean /reload teardown: dispose terminal-input listener on shutdown.
+  pi.on("session_shutdown", () => {
+    detachPasteInput?.();
+    detachPasteInput = undefined;
+  });
+
   // 2. On submit: resolve [[attach:name]] tokens → real content.
   pi.on("input", async (event: InputEvent, ctx) => {
     if (event.source === "extension") return; // don't reprocess our own sends

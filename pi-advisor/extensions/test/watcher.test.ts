@@ -265,7 +265,7 @@ describe("reviewTurn", () => {
     controller.abort();
     // Pre-aborted signal → the chain refuses to start any candidate.
     await assert.rejects(
-      runIsolatedChain({ modelRegistry: { getAvailable: () => [] } } as any, ["prov/a", "prov/b"], { systemPrompt: "", messages: [] }, undefined, controller.signal),
+      runIsolatedChain({ modelRegistry: { getAvailable: () => [] } } as any, ["prov/a", "prov/b"], { systemPrompt: "", messages: [] }, { signal: controller.signal }),
       /aborted/,
     );
   });

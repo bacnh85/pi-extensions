@@ -372,25 +372,46 @@ describe("panel kernel", () => {
   describe("openConfigPanel onSave contract", () => {
     /** Drive openConfigPanel with a fake ctx.ui.custom that captures the
      *  component factory and the done() close callback. */
-    function panelUnderTest(onSaveImpl: (saved: boolean, edited?: Set<string>) => void | Promise<void>) {
+    function panelUnderTest(
+      onSaveImpl: (saved: boolean, edited?: Set<string>) => void | Promise<void>,
+      title?: string,
+    ) {
       const notes: string[] = [];
       let model: ConfigPanelModel | undefined;
+      let customOpts: Record<string, unknown> | undefined;
       let closed = 0;
       const ctx = {
         mode: "tui",
         hasUI: true,
         ui: {
           notify: (msg: string) => { notes.push(msg); },
-          custom: (factory: (tui: any, theme: any, kb: any, done: () => void) => unknown) => {
+          custom: (
+            factory: (tui: any, theme: any, kb: any, done: () => void) => unknown,
+            opts?: Record<string, unknown>,
+          ) => {
+            customOpts = opts;
             model = factory({ requestRender() {} }, null, null, () => { closed++; }) as ConfigPanelModel;
             return new Promise<void>(() => {}); // resolves only via done()
           },
         },
       };
-      void openConfigPanel({ ctx: ctx as any, cfg: DEFAULTS(), build: buildRows, onSave: onSaveImpl });
+      void openConfigPanel({ ctx: ctx as any, cfg: DEFAULTS(), build: buildRows, title, onSave: onSaveImpl });
       assert.ok(model, "panel component created");
-      return { model: model!, notes, closed: () => closed };
+      return { model: model!, notes, customOpts: () => customOpts, closed: () => closed };
     }
+
+    it("passes blocked status metadata (OSC 7501) to ctx.ui.custom", () => {
+      const defaultPanel = panelUnderTest(() => {});
+      assert.deepEqual(defaultPanel.customOpts()?.blocked, {
+        kind: "question",
+        message: "Configuration",
+      });
+      const titledPanel = panelUnderTest(() => {}, "Router Configuration");
+      assert.deepEqual(titledPanel.customOpts()?.blocked, {
+        kind: "question",
+        message: "Router Configuration",
+      });
+    });
 
     it("async rejecting onSave notifies failure and keeps the panel open (0.1.10)", async () => {
       const { model, notes, closed } = panelUnderTest(async () => {
@@ -422,6 +443,34 @@ describe("panel kernel", () => {
       await new Promise((r) => setTimeout(r, 0));
       assert.equal(notes.length, 0);
       assert.equal(closed(), 1, "successful save closes the panel");
+    });
+  });
+
+  describe("key release handling (Pi 1.8+)", () => {
+    it("ConfigPanelModel.handleInput ignores Kitty key release events", () => {
+      const cfg = DEFAULTS();
+      const model = new ConfigPanelModel(buildRows(cfg), null);
+      let closed = 0;
+      model.onClose = () => { closed++; };
+      model.handleInput("\x1b[27;1:3u"); // Esc release
+      assert.equal(closed, 0, "Esc key release must not close the panel");
+      model.handleInput("\r"); // Enter → toggles row 0 to true
+      assert.equal(cfg.enabled, true);
+      model.handleInput("\x1b[13;1:3u"); // Enter release
+      assert.equal(cfg.enabled, true, "Enter key release must not toggle again");
+    });
+
+    it("ConfigPanelModel inline Input decodes shifted Kitty CSI-u and ignores key release", () => {
+      const cfg = DEFAULTS();
+      const model = new ConfigPanelModel(buildRows(cfg), null);
+      model.handleInput("\x1b[B"); // → port
+      model.handleInput("\x1b[B"); // → url
+      model.handleInput("\r"); // open inline Input
+      model.handleInput("\x1b[97:65;2u"); // Shift+a → 'A'
+      model.handleInput("\x1b[59:58;2u"); // Shift+; → ':'
+      model.handleInput("\x1b[97;1:3u"); // 'a' key release — ignored
+      model.handleInput("\r"); // commit
+      assert.equal(cfg.url, "A:");
     });
   });
 

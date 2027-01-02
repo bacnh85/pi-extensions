@@ -97,6 +97,7 @@ npx @bacnh85/pi-hub update                   # runs pi update --extensions
 | `pi-attachments` | Image and file attachments — pastes/drops become file references and inline images |
 | `pi-budget` | Spend cap enforcement — halts the agent when session cost exceeds `--budget` USD |
 | `pi-checkpoint` | Git-backed undo/redo — `/undo` rolls back a message AND its file changes |
+| `pi-classifier` | System One decision models (TypeSafe Jev) — `classify` tool, Jev-gated shell auto-approve (default on), `/classifier-config` |
 | `pi-commandcode` | Connect to Command Code's OpenAI-compatible Provider API |
 | `pi-cron` | Scheduled jobs — cron-style prompts fired into the live session, with crontab export |
 | `pi-evolve` | Trajectory-based self-learning loop — captures tool calls, extracts and injects learnings |
@@ -113,15 +114,15 @@ npx @bacnh85/pi-hub update                   # runs pi update --extensions
 | `pi-ponytail` | Lazy senior dev mode — YAGNI/stdlib-first coding discipline |
 | `pi-references` | External context roots — alias sibling dirs or git repos as `@docs`/`@sdk` |
 | `pi-review` | Isolated read-only code review with corrected same-session fallback |
-| `pi-selfskills` | Skill self-improvement — one skill_manage tool to patch, create, and restore skills |
+| `pi-selfskills` | Skill self-improvement — one skill_manage tool (list/read/patch/create/write/delete/restore) for skills |
 | `pi-router` | Connect to any OpenAI-compatible AI router via its /v1 API |
 | `pi-rtk` | Bash command token rewriting through RTK |
 | `pi-serena` | Serena semantic code tools (find/replace/rename symbols, LSP diagnostics) |
 | `pi-sub` | Subscription usage footer for OpenAI Codex, OpenCode Go, Z.ai |
 | `pi-subagent` | Isolated in-process subagents with parallel/chain modes and git worktree isolation |
 | `pi-themes` | Ayu variants (dark, mirage, light) + Catppuccin Mocha |
-| `pi-ux` | Anti-slop UI/UX design discipline — DESIGN.md anchoring + deterministic slop-audit gates |
-| `pi-web` | Web search, page extraction, Firecrawl scraping/crawling, Crawl4AI headless browser crawling, Gemini web-tier research, free upstream image generation, one-off gateway chat |
+| `pi-ux` | Anti-slop UI/UX design discipline — DESIGN.md anchoring, direction brief + deterministic slop-audit gates |
+| `pi-web` | Web search, page extraction, Firecrawl scraping/crawling, Crawl4AI headless browser crawling, real-browser interaction (CDP), Gemini web-tier research, free upstream image generation (Gemini/ChatGPT web/Z.ai), one-off ChatGPT-web/gateway chat |
 | `pi-windows-tools` | Windows-specific tools for Pi |
 
 Install any of them by directory name: `npx @bacnh85/pi-hub add pi-munin`.

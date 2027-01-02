@@ -106,10 +106,7 @@ describe("runIsolatedChain candidate deadline", () => {
       fakeCtx(provider) as never,
       [MODEL, MODEL],
       { systemPrompt: "s", messages: [] },
-      undefined,
-      undefined,
-      undefined,
-      100,
+      { timeoutMs: 100 },
     );
     assert.equal(result.text, "ok");
     assert.equal(result.model, MODEL);
@@ -127,10 +124,7 @@ describe("runIsolatedChain candidate deadline", () => {
       fakeCtx(provider) as never,
       [MODEL],
       { systemPrompt: "s", messages: [] },
-      undefined,
-      undefined,
-      undefined,
-      100,
+      { timeoutMs: 100 },
     );
     assert.equal(result.text, "slow-ok");
     assert.equal(calls, 1);
@@ -146,7 +140,7 @@ describe("runIsolatedChain candidate deadline", () => {
     const controller = new AbortController();
     setTimeout(() => controller.abort(), 50);
     await assert.rejects(
-      runIsolatedChain(fakeCtx(provider) as never, [MODEL, MODEL], { systemPrompt: "s", messages: [] }, undefined, controller.signal),
+      runIsolatedChain(fakeCtx(provider) as never, [MODEL, MODEL], { systemPrompt: "s", messages: [] }, { signal: controller.signal }),
       /CANDIDATE-ABORT-MARKER/,
     );
     // The ORIGINAL candidate error must surface (exact-marker match above):
@@ -254,5 +248,109 @@ describe("runIsolated thinking suffix", () => {
     const result = await runIsolatedChain(ctx as never, ["fake/timeout-model:hgh"], { systemPrompt: "s", messages: [] });
     assert.equal(result.text, "ok", "`:hgh` rides along in the id (a real registry reports it unresolvable)");
     assert.deepEqual(seen, [undefined]);
+  });
+});
+
+describe("runIsolatedChain usage reporting", () => {
+  it("reports provider, model, and usage via onUsage when present", async () => {
+    const usage = { input: 100, output: 20, cacheRead: 10, cacheWrite: 0, totalTokens: 130, cost: { input: 0.001, output: 0.002, cacheRead: 0, cacheWrite: 0, total: 0.003 } };
+    const seen: unknown[] = [];
+    const provider: FakeProvider = () => ({
+      [Symbol.asyncIterator]() { return (async function* () { yield { type: "text_delta", delta: "hi" }; })(); },
+      async result() { return { stopReason: "stop", content: [{ type: "text", text: "hi" }], usage }; },
+    });
+    const result = await runIsolatedChain(
+      fakeCtx(provider) as never,
+      [MODEL],
+      { systemPrompt: "s", messages: [] },
+      { timeoutMs: 100, onUsage: (record) => seen.push(record) },
+    );
+    assert.equal(result.text, "hi");
+    assert.deepEqual(seen, [{ provider: "fake", model: "timeout-model", usage }]);
+  });
+
+  it("does not call onUsage when result.usage is missing", async () => {
+    const seen: unknown[] = [];
+    const provider: FakeProvider = () => goodResponse("hi");
+    await runIsolatedChain(
+      fakeCtx(provider) as never,
+      [MODEL],
+      { systemPrompt: "s", messages: [] },
+      { timeoutMs: 100, onUsage: (record) => seen.push(record) },
+    );
+    assert.deepEqual(seen, []);
+  });
+
+  it("skips zero-token/zero-cost usage records including on non-stop responses", async () => {
+    const zeroUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+    const seen: unknown[] = [];
+    const provider: FakeProvider = () => ({
+      [Symbol.asyncIterator]() { return (async function* () {})(); },
+      async result() { return { stopReason: "error", content: [], usage: zeroUsage }; },
+    });
+    await assert.rejects(
+      () => runIsolatedChain(
+        fakeCtx(provider) as never,
+        [MODEL],
+        { systemPrompt: "s", messages: [] },
+        { timeoutMs: 100, onUsage: (record) => seen.push(record) },
+      ),
+      /Model stopped: error/,
+    );
+    assert.deepEqual(seen, []);
+  });
+
+  it("does not fail or fall through to the next candidate when onUsage throws", async () => {
+    const usage = { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.001 } };
+    let calls = 0;
+    const provider: FakeProvider = () => {
+      calls++;
+      return {
+        [Symbol.asyncIterator]() { return (async function* () { yield { type: "text_delta", delta: "done" }; })(); },
+        async result() { return { stopReason: "stop", content: [{ type: "text", text: "done" }], usage }; },
+      };
+    };
+    const result = await runIsolatedChain(
+      fakeCtx(provider) as never,
+      [MODEL, MODEL],
+      { systemPrompt: "s", messages: [] },
+      {
+        timeoutMs: 100,
+        onUsage: () => { throw new Error("appendUsage boom"); },
+      },
+    );
+    assert.equal(result.text, "done");
+    assert.equal(calls, 1, "throwing onUsage must not trigger fallback retry");
+  });
+
+  it("reports usage for non-stop responses including failed fallback candidates", async () => {
+    const firstUsage = { input: 10, output: 2, cacheRead: 0, cacheWrite: 0, totalTokens: 12, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.001 } };
+    const secondUsage = { input: 20, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 25, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.002 } };
+    const seen: unknown[] = [];
+    let calls = 0;
+    const provider: FakeProvider = () => {
+      calls++;
+      if (calls === 1) {
+        return {
+          [Symbol.asyncIterator]() { return (async function* () {})(); },
+          async result() { return { stopReason: "length", content: [{ type: "text", text: "cut" }], usage: firstUsage }; },
+        };
+      }
+      return {
+        [Symbol.asyncIterator]() { return (async function* () { yield { type: "text_delta", delta: "ok" }; })(); },
+        async result() { return { stopReason: "stop", content: [{ type: "text", text: "ok" }], usage: secondUsage }; },
+      };
+    };
+    const result = await runIsolatedChain(
+      fakeCtx(provider) as never,
+      [MODEL, MODEL],
+      { systemPrompt: "s", messages: [] },
+      { timeoutMs: 100, onUsage: (record) => seen.push(record) },
+    );
+    assert.equal(result.text, "ok");
+    assert.deepEqual(seen, [
+      { provider: "fake", model: "timeout-model", usage: firstUsage },
+      { provider: "fake", model: "timeout-model", usage: secondUsage },
+    ]);
   });
 });

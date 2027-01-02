@@ -185,14 +185,48 @@ describe("pi-evolve extension", () => {
       undefined,
       { cwd },
     );
-    const first = await handlers.before_agent_start[0]({ systemPrompt: "BASE" }, { cwd });
+    const first = await handlers.before_agent_start[0]({ systemPrompt: "BASE", prompt: "do work" }, { cwd });
     expect(first.systemPrompt).to.include("pi-evolve: trajectory self-learning");
     expect(first.systemPrompt).to.include("BASE");
     // Fire-and-forget seed: the digest lands in the cache for the next call.
     await awaitSeed();
-    const result = await handlers.before_agent_start[0]({ systemPrompt: "BASE" }, { cwd });
+    const result = await handlers.before_agent_start[0]({ systemPrompt: "BASE", prompt: "do work" }, { cwd });
     expect(result.systemPrompt).to.include("## Recent Learnings");
     expect(result.systemPrompt).to.include("the lesson");
+  });
+
+  it("before_agent_start skips custom-message events and events without a string prompt (Pi 1.12)", async () => {
+    const { handlers } = harness(cwd, { injectMode: "similar" });
+    let searchCalls = 0;
+    const originalSearch = (MuninClient.prototype as any).search;
+    (MuninClient.prototype as any).search = async function () {
+      searchCalls++;
+      return { data: { memories: [] } };
+    };
+    try {
+      const customResult = await handlers.before_agent_start[0](
+        { type: "before_agent_start", messageType: "custom", message: { role: "custom", customType: "x", content: "hi", display: false, timestamp: 0 }, systemPrompt: "BASE" },
+        { cwd, isProjectTrusted: () => true },
+      );
+      expect(customResult).to.equal(undefined);
+
+      const missingPrompt = await handlers.before_agent_start[0](
+        { type: "before_agent_start", systemPrompt: "BASE" },
+        { cwd, isProjectTrusted: () => true },
+      );
+      expect(missingPrompt).to.equal(undefined);
+
+      const nonStringPrompt = await handlers.before_agent_start[0](
+        { type: "before_agent_start", messageType: "user", prompt: 123, systemPrompt: "BASE" },
+        { cwd, isProjectTrusted: () => true },
+      );
+      expect(nonStringPrompt).to.equal(undefined);
+
+      await awaitSeed();
+      expect(searchCalls).to.equal(0);
+    } finally {
+      (MuninClient.prototype as any).search = originalSearch;
+    }
   });
 
   it("session_start pre-seeds the injection cache (recent mode only, ctx.cwd, trusted)", async () => {
@@ -247,7 +281,7 @@ describe("pi-evolve extension", () => {
 
   it("before_agent_start adds header even with no learnings", async () => {
     const { handlers } = harness(cwd);
-    const result = await handlers.before_agent_start[0]({ systemPrompt: "BASE" }, { cwd });
+    const result = await handlers.before_agent_start[0]({ systemPrompt: "BASE", prompt: "hello" }, { cwd });
     expect(result.systemPrompt).to.include("pi-evolve: trajectory self-learning");
     expect(result.systemPrompt).to.not.include("## Recent Learnings");
     expect(result.systemPrompt).to.include("BASE");
@@ -259,7 +293,7 @@ describe("pi-evolve extension", () => {
     const reflectResult = await tools.evolve_reflect.execute("id", {}, undefined, undefined, { cwd, isProjectTrusted: () => true });
     expect(reflectResult.content[0].text).to.include("disabled");
     // Injection hook also skips when disabled.
-    const injectResult = await handlers.before_agent_start[0]({ systemPrompt: "BASE" }, { cwd, isProjectTrusted: () => true });
+    const injectResult = await handlers.before_agent_start[0]({ systemPrompt: "BASE", prompt: "hello" }, { cwd, isProjectTrusted: () => true });
     expect(injectResult).to.equal(undefined);
   });
 
@@ -272,7 +306,7 @@ describe("pi-evolve extension", () => {
       undefined,
       { cwd, isProjectTrusted: () => true },
     );
-    const result = await handlers.before_agent_start[0]({ systemPrompt: "BASE" }, { cwd, isProjectTrusted: () => true });
+    const result = await handlers.before_agent_start[0]({ systemPrompt: "BASE", prompt: "hello" }, { cwd, isProjectTrusted: () => true });
     expect(result.systemPrompt).to.include("pi-evolve: trajectory self-learning"); // header still present
     expect(result.systemPrompt).to.not.include("secret lesson text"); // no digest
   });

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.6 - 2027-01-01
+
+- Pi 1.2+–1.12 compatibility: guard `before_agent_start` against custom-message events (`messageType === "custom"`) and safely narrow `event.prompt` before reading it (preserving Pi 1.0–1.1 compatibility).
+- Refresh lockfile to `@earendil-works/pi-coding-agent@1.12.0` and verify `npm run typecheck`.
+
 ## 0.9.5 - 2026-09-30
 
 - Docs: README no longer counts `str_replace_editor` among Pi's built-in wrapped tools — it (and `apply_patch`) are this package's own additions; the wrapped built-ins are the seven read/write/edit/grep/find/ls/bash.

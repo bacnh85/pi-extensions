@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.11 (2027-01-01)
+
+- Passed `{ blockedKind: "permission" }` to `ctx.ui.select()` on dangerous-command approval prompts (Pi 1.6.1+ OSC 7501 status; `select()` otherwise defaults to `"question"`).
+- Refreshed `package-lock.json` peer resolution to Pi SDK 1.12.0 (peer range remains `*`). Verified `getShellConfig()` is not called (`shell-exec.ts` spawns shells directly).
+
 ## 0.5.10 - 2026-09-28
 
 ### Changed

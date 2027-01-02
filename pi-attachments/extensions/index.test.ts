@@ -112,6 +112,17 @@ describe("extractImagePaths", () => {
     assert.deepEqual(absolutePathSpans(md).map((s) => s.path), [md]);
     assert.deepEqual(matches("/posix/never-created.md"), ["/posix/never-created.md"], "POSIX branch unchanged");
   });
+
+  it("preserves leading-@ segments like @types/global.d.ts (Pi 1.11)", () => {
+    const atDir = path.join(TMP, "@types");
+    const atFile = path.join(atDir, "global.d.ts");
+    mkdirSync(atDir, { recursive: true });
+    writeFileSync(atFile, "declare const x: number;\n");
+    const spans = absolutePathSpans(`read ${atFile} please`);
+    assert.equal(spans.length, 1);
+    assert.equal(spans[0].path, atFile);
+    assert.ok(spans[0].path.endsWith("/@types/global.d.ts"));
+  });
 });
 
 describe("parseUriList", () => {
@@ -702,6 +713,22 @@ describe("terminal-input listener lifecycle", () => {
     assert.equal(listeners.length, 1, "exactly one live listener after two sessions");
     const result = (listeners[0] as Function)(`\x1b[200~${img}\x1b[201~`) as any;
     assert.match(result?.data, /^\[\[attach:shot\.png\]\]$/, "paste still works after re-register");
+  });
+
+  it("session_shutdown disposes the terminal-input listener (clean /reload teardown)", () => {
+    const handlers = new Map<string, Function>();
+    const pi = {
+      on: (event: string, fn: Function) => handlers.set(event, fn),
+      registerShortcut: () => {},
+    };
+    piAttachments(pi as any);
+    const listeners: Function[] = [];
+    handlers.get("session_start")!({}, sessionCtx(listeners));
+    assert.equal(listeners.length, 1);
+    const shutdown = handlers.get("session_shutdown");
+    assert.equal(typeof shutdown, "function", "session_shutdown handler must be registered");
+    shutdown!({}, sessionCtx(listeners));
+    assert.equal(listeners.length, 0, "listener disposed on session_shutdown");
   });
 });
 

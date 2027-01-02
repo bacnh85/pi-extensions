@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { loadDotenvValues } from "./lib/env";
+import { isProjectTrusted } from "./lib/trust";
 
 export type SerenaWorkerResponse = {
   id: string | null;
@@ -625,8 +626,21 @@ export class SerenaWorkerClient {
   private stopping = false;
   private generation = 0;
   private spawning = false;
+  private sessionCwd?: string;
+  private sessionTrusted?: boolean;
 
-  constructor(private readonly onStatus?: (text: string | undefined) => void) {}
+  constructor(
+    private readonly onStatus?: (text: string | undefined) => void,
+    options?: { cwd?: string; trusted?: boolean },
+  ) {
+    this.sessionCwd = options?.cwd;
+    this.sessionTrusted = options?.trusted;
+  }
+
+  setSessionContext(cwd: string, trusted?: boolean): void {
+    this.sessionCwd = cwd;
+    this.sessionTrusted = trusted;
+  }
 
   async request(payload: Record<string, unknown>, timeoutMs = 120_000): Promise<SerenaWorkerResponse> {
     return new Promise((resolve, reject) => {
@@ -704,13 +718,19 @@ export class SerenaWorkerClient {
       }
 
       this.generation += 1;
+      const sessionCwd = this.sessionCwd ?? process.cwd();
+      const trusted = this.sessionTrusted ?? isProjectTrusted(sessionCwd);
       const proc = spawn(python, ["-u", "-c", PYTHON_BRIDGE], {
         // Merge dot-file values (cwd .env.local/.env, then Pi global config) into the
         // worker env so SERENA_* knobs work from project/global dot files, matching the
         // rest of the monorepo. process.env always wins; first dot file wins.
         // SERENA_USAGE_REPORTING defaults to "false" inside the Python bridge
         // (os.environ.setdefault), so dot-file opt-in works without a TS-side override.
-        env: { ...process.env, ...loadDotenvValues(process.cwd()) },
+        // SECURITY: cwd .env files are untrusted repo content (they can set
+        // NODE_OPTIONS/PYTHONPATH and reach the language servers this worker
+        // spawns) — they are only merged when the project is trusted; the
+        // global agent-dir dot files always load.
+        env: { ...process.env, ...loadDotenvValues(sessionCwd, trusted) },
         stdio: "pipe",
       });
       this.process = proc;

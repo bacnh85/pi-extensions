@@ -457,7 +457,8 @@ async function runStep(
     }
     if ("wait_for" in step) {
       if (typeof step.wait_for === "number") {
-        await new Promise((r) => setTimeout(r, step.wait_for));
+        const delayMs = step.wait_for;
+        await new Promise((r) => setTimeout(r, delayMs));
         return { label, ok: true };
       }
       const sel = JSON.stringify(step.wait_for);
@@ -537,7 +538,7 @@ export async function runInteraction(opts: InteractionOpts): Promise<Interaction
   // anyOf with 400/1210 — map the split wait_ms field back onto wait_for.
   const steps: InteractStep[] = (opts.steps ?? [])
     .map((s) =>
-      (s as { wait_ms?: number }).wait_ms !== undefined ? { wait_for: (s as { wait_ms: number }).wait_ms } : s,
+      "wait_ms" in s && typeof s.wait_ms === "number" ? { wait_for: s.wait_ms } : s,
     )
     .filter((s) => (s as { screenshot?: unknown }).screenshot !== false); // {screenshot:false} = declined capture
   const splitSteps = validateSteps(steps);
@@ -604,7 +605,10 @@ export async function runInteraction(opts: InteractionOpts): Promise<Interaction
       const url = frame.url;
       if (url && !url.startsWith("about:")) navigatedTo = url;
     });
-    if (opts.waitForSec) await new Promise((r) => setTimeout(r, Math.round(opts.waitForSec * 1000)));
+    if (opts.waitForSec !== undefined && opts.waitForSec > 0) {
+      const waitMs = Math.round(opts.waitForSec * 1000);
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
     if (opts.grant?.length) {
       await connection.send("Browser.grantPermissions", {
         permissions: opts.grant.map((p) => PERMISSION_ALIASES[p] ?? p),

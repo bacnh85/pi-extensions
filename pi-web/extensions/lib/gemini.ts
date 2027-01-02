@@ -9,6 +9,7 @@ import { urlToHttpOptions } from "node:url";
 import { findEnvValue } from "./config";
 import { ensureKeepalive, loadCookieStore, resolvePsidts, saveCookieStore, type PostFn } from "./gemini-auth";
 import { CHROME_UA, DeepResearchError, geminiDeepResearch, type DrHttp } from "./gemini-dr";
+export type { DrHttp };
 
 // ---------------------------------------------------------------------------
 // Config

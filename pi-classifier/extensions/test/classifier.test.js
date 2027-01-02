@@ -110,6 +110,20 @@ test("defaults: router key NOT reused when classifier points at a different host
   } finally { delete process.env.PI_CODING_AGENT_DIR; rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("defaults: router key NOT reused when scheme downgrades https → http on the same host", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pcl-"));
+  process.env.PI_CODING_AGENT_DIR = dir;
+  writeFileSync(join(dir, "settings.json"), JSON.stringify({
+    router: { baseUrl: "https://ym.example/v1" },
+    classifier: { baseUrl: "http://ym.example/v1" },
+  }));
+  writeFileSync(join(dir, "auth.json"), JSON.stringify({ router: { key: "router-key" } }));
+  try {
+    const s = getClassifierSettings();
+    assert.equal(getApiKey(s), undefined); // no plaintext downgrade leak
+  } finally { delete process.env.PI_CODING_AGENT_DIR; rmSync(dir, { recursive: true, force: true }); }
+});
+
 // ── classify client ──────────────────────────────────────────────────────────
 
 async function withUpstream(handler, fn) {
@@ -674,4 +688,120 @@ test("classify tool: object-shaped score criteria coerced to a list before sendi
       assert.ok(JSON.parse(out.content[0].text).rate.score === 1.2);
     } finally { cleanup(); }
   });
+});
+
+// ── pi.appendUsage() feature-detected reporting ─────────────────────────────
+
+test("classify tool reports usage via pi.appendUsage() when available", async () => {
+  await withUpstream((req, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({
+      answers: { ok: { type: "noul", noul: 0.9 } },
+      usage: { input_tokens: 120, output_tokens: 5 },
+    }));
+  }, async (url) => {
+    const dir = mkdtempSync(join(tmpdir(), "pcl-"));
+    process.env.PI_CODING_AGENT_DIR = dir;
+    writeFileSync(join(dir, "settings.json"), JSON.stringify({ classifier: { baseUrl: url, model: "jev/jev-latest" } }));
+    writeFileSync(join(dir, "auth.json"), JSON.stringify({ classifier: { key: "sk-test" } }));
+    const tools = [];
+    const usageRecords = [];
+    mod.default({
+      on() {},
+      registerTool(t) { tools.push(t); },
+      registerCommand() {},
+      appendUsage(record) { usageRecords.push(record); },
+    });
+    try {
+      const tool = tools.find((t) => t.name === "classify");
+      await tool.execute("t1", { state: { a: 1 }, questions: [{ id: "ok", type: "noul", instructions: "ok?" }] }, undefined);
+      assert.deepEqual(usageRecords, [{
+        kind: "classifier",
+        provider: "classifier",
+        model: "jev/jev-latest",
+        note: "classify",
+        usage: {
+          input: 120,
+          output: 5,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 125,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+      }]);
+    } finally {
+      delete process.env.PI_CODING_AGENT_DIR;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test("permission hook reports usage via pi.appendUsage() with note 'permission'", async () => {
+  await withUpstream((req, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({
+      answers: { reversible: { noul: 0.99 } },
+      usage: { input_tokens: 80, output_tokens: 2 },
+    }));
+  }, async (url) => {
+    const dir = mkdtempSync(join(tmpdir(), "pcl-"));
+    process.env.PI_CODING_AGENT_DIR = dir;
+    writeFileSync(join(dir, "settings.json"), JSON.stringify({ classifier: { baseUrl: url, model: "jev/jev-latest", permission: { enabled: true, mode: "observe" } } }));
+    writeFileSync(join(dir, "auth.json"), JSON.stringify({ classifier: { key: "sk-test" } }));
+    const handlers = {};
+    const usageRecords = [];
+    mod.default({
+      on(event, handler) { handlers[event] = handler; },
+      registerTool() {},
+      registerCommand() {},
+      appendUsage(record) { usageRecords.push(record); },
+    });
+    try {
+      await handlers.tool_call(bashEvent("git status"), fakeCtx);
+      assert.equal(usageRecords.length, 1);
+      assert.equal(usageRecords[0].kind, "classifier");
+      assert.equal(usageRecords[0].note, "permission");
+      assert.equal(usageRecords[0].usage.totalTokens, 82);
+    } finally {
+      delete process.env.PI_CODING_AGENT_DIR;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test("appendClassifierUsage skips zero, negative, and non-numeric token usage", async () => {
+  for (const rawUsage of [
+    { input_tokens: 0, output_tokens: 0 },
+    { input_tokens: -5, output_tokens: 0 },
+    { input_tokens: "abc", output_tokens: null },
+  ]) {
+    await withUpstream((req, res) => {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({
+        answers: { ok: { type: "noul", noul: 0.9 } },
+        usage: rawUsage,
+      }));
+    }, async (url) => {
+      const dir = mkdtempSync(join(tmpdir(), "pcl-"));
+      process.env.PI_CODING_AGENT_DIR = dir;
+      writeFileSync(join(dir, "settings.json"), JSON.stringify({ classifier: { baseUrl: url, model: "jev/jev-latest" } }));
+      writeFileSync(join(dir, "auth.json"), JSON.stringify({ classifier: { key: "sk-test" } }));
+      const tools = [];
+      const usageRecords = [];
+      mod.default({
+        on() {},
+        registerTool(t) { tools.push(t); },
+        registerCommand() {},
+        appendUsage(record) { usageRecords.push(record); },
+      });
+      try {
+        const tool = tools.find((t) => t.name === "classify");
+        await tool.execute("t1", { state: { a: 1 }, questions: [{ id: "ok", type: "noul", instructions: "ok?" }] }, undefined);
+        assert.deepEqual(usageRecords, [], `expected skip for ${JSON.stringify(rawUsage)}`);
+      } finally {
+        delete process.env.PI_CODING_AGENT_DIR;
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
 });

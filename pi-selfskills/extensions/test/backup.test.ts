@@ -95,14 +95,14 @@ describe("backup", () => {
     snapshot("a", "x", 10);
     snapshot("a", "y", 10, agent, "references/r.md");
     snapshot("b", "z", 10);
-    snapshotDir("a", [{ relpath: "SKILL.md", content: "m" }], 10);
+    snapshotDir("a", [{ relpath: "SKILL.md", content: Buffer.from("m") }], 10);
     expect(countBackups()).to.equal(4);
   });
 
   it("snapshotDir snapshots a full file set; cap prunes oldest snapshot dirs", () => {
-    snapshotDir("s", [{ relpath: "SKILL.md", content: "m1" }, { relpath: "references/a.md", content: "a1" }], 10);
-    snapshotDir("s", [{ relpath: "SKILL.md", content: "m2" }], 10);
-    snapshotDir("s", [{ relpath: "SKILL.md", content: "m3" }], 10);
+    snapshotDir("s", [{ relpath: "SKILL.md", content: Buffer.from("m1") }, { relpath: "references/a.md", content: Buffer.from("a1") }], 10);
+    snapshotDir("s", [{ relpath: "SKILL.md", content: Buffer.from("m2") }], 10);
+    snapshotDir("s", [{ relpath: "SKILL.md", content: Buffer.from("m3") }], 10);
     const snaps = listDeletedSnapshots("s");
     expect(snaps.length).to.equal(3);
     expect(readFileSync(join(snaps[0].dir, "SKILL.md"), "utf8")).to.equal("m1");
@@ -110,7 +110,7 @@ describe("backup", () => {
     const latest = latestDeletedSnapshot("s")!;
     expect(readFileSync(join(latest.dir, "SKILL.md"), "utf8")).to.equal("m3");
     // cap prunes whole snapshot dirs
-    snapshotDir("s", [{ relpath: "SKILL.md", content: "m4" }], 3);
+    snapshotDir("s", [{ relpath: "SKILL.md", content: Buffer.from("m4") }], 3);
     const after = listDeletedSnapshots("s");
     expect(after.length).to.equal(3);
     expect(readFileSync(join(latestDeletedSnapshot("s")!.dir, "SKILL.md"), "utf8")).to.equal("m4");

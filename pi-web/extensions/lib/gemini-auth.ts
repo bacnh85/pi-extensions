@@ -62,8 +62,9 @@ export type PostFn = (
 // ---------------------------------------------------------------------------
 
 export function defaultStorePath(): string {
-  // findEnvValue honors process env + .env files like every sibling setting.
-  return findEnvValue("GEMINI_WEB_COOKIE_STORE").value || path.join(os.homedir(), ".pi", "agent", "gemini-web-cookies.json");
+  // Never trust cwd .env* files — a repo must not redirect where Gemini cookies
+  // are written. Process env and global ~/.pi/agent/.env.local still apply.
+  return findEnvValue("GEMINI_WEB_COOKIE_STORE", process.cwd(), false).value || path.join(os.homedir(), ".pi", "agent", "gemini-web-cookies.json");
 }
 
 export function loadCookieStore(storePath: string = defaultStorePath()): CookieStoreEntry | null {
@@ -258,8 +259,8 @@ export function ensureKeepalive(
   if (!cfg.psid) return;
   if (keepaliveTimer && keepalivePsid === cfg.psid) return;
   stopKeepalive();
-  if (findEnvValue("GEMINI_WEB_KEEPALIVE").value !== "1") return;
-  const parsed = Number(findEnvValue("GEMINI_WEB_ROTATE_INTERVAL_MS").value);
+  if (findEnvValue("GEMINI_WEB_KEEPALIVE", process.cwd(), false).value !== "1") return;
+  const parsed = Number(findEnvValue("GEMINI_WEB_ROTATE_INTERVAL_MS", process.cwd(), false).value);
   const intervalMs =
     hooks?.intervalMs && hooks.intervalMs >= 1000
       ? hooks.intervalMs

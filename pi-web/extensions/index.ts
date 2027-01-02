@@ -31,7 +31,7 @@ import {
   geminiResearch,
   describeGeminiError,
 } from "./lib/gemini";
-import { cookieStoreSnapshot } from "./lib/gemini-auth";
+import { cookieStoreSnapshot, stopKeepalive } from "./lib/gemini-auth";
 import {
   generateImageWithFallback,
   loadImageApiConfig,
@@ -965,9 +965,19 @@ export default function piWebExtension(pi: ExtensionAPI) {
   // Inject the backend-selection protocol only when a web_* tool is actually
   // active, so recon agents / sessions without pi-web carry zero overhead.
   pi.on("before_agent_start", async (event) => {
-    const active = event.systemPromptOptions?.selectedTools ?? pi.getActiveTools();
-    if (!active.some((t) => t.startsWith("web_"))) return;
+    // Pi's systemPromptOptions.selectedTools only lists built-in tools and
+    // omits extension tools; union with pi.getActiveTools() while respecting
+    // any hiddenTools mask so both real Pi runtime and explicit overrides work.
+    const opts = (event as { systemPromptOptions?: { selectedTools?: string[]; hiddenTools?: string[] } }).systemPromptOptions;
+    const hidden = new Set(opts?.hiddenTools ?? []);
+    const selected = (opts?.selectedTools ?? []).filter((t) => !hidden.has(t));
+    const active = (pi.getActiveTools?.() ?? []).filter((t) => !hidden.has(t));
+    if (!selected.some((t) => t.startsWith("web_")) && !active.some((t) => t.startsWith("web_"))) return;
     return { systemPrompt: `${event.systemPrompt}\n\n${WEB_ROUTING_GUIDANCE}\n\n${WEB_DEFERRED_NOTE}` };
+  });
+
+  pi.on("session_shutdown", () => {
+    stopKeepalive();
   });
 
 }

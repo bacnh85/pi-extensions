@@ -76,6 +76,22 @@ describe("path constraint normalization", () => {
     }
   });
 
+  it("preserves leading @ when a literal @-prefixed path exists on disk", () => {
+    const fixture = mkdtempSync(join(tmpdir(), "pi-fff-at-"));
+    try {
+      mkdirSync(join(fixture, "@scope", "pkg"), { recursive: true });
+      writeFileSync(join(fixture, "@notes.md"), "hello\n");
+
+      expect(normalizePathConstraint("@scope/pkg", fixture)).to.equal("@scope/pkg/");
+      expect(normalizePathConstraint("@scope/pkg/**/*.ts", fixture)).to.equal("@scope/pkg/**/*.ts");
+      expect(normalizePathConstraint("@notes.md", fixture)).to.equal("@notes.md");
+      // Missing literal @-path still strips @ as mention syntax.
+      expect(normalizePathConstraint("@nonexistent.ts", fixture)).to.equal("nonexistent.ts");
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  });
+
   it("normalizes bare directories and file paths", () => {
     expect(normalizePathConstraint("app", cwd)).to.equal("app/");
     expect(normalizePathConstraint("src/nested", cwd)).to.equal("src/nested/");

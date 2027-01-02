@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.20 (2027-01-01)
+
+- Widened `@earendil-works/pi-coding-agent` peerDependency cap from `<1.2.0` to `<1.13.0` (floor unchanged); bumped devDependencies to `^1.12.0` and refreshed lockfile.
+- Passed explicit `blockedKind: "question"` (Pi 1.6.1+) on the `/review` scope selector.
+- Added regression test confirming `before_agent_start` handles Pi 1.12 custom-message events (`messageType: "custom"`) safely.
+- Usage reporting note: `pi-review` delegates isolated runs via `pi-subagent:run`, so `pi-subagent` owns `pi.appendUsage()` to avoid double-counting.
+
 ## 0.2.19 (2026-10-10)
 
 - Widened `@earendil-works/pi-coding-agent` peerDependency cap from `<1.0.0` to `<1.2.0` (floor unchanged); bumped devDependencies to `^1.1.0`. Verified against Pi SDK 1.1.0 (types additive-only; full test suite green).

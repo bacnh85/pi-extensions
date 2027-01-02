@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.11 (2027-01-01)
+
+- Passed `{ blockedKind: "permission" }` to `ctx.ui.select()` on permission approval prompts (Pi 1.6.1+ OSC 7501 status; `select()` otherwise defaults to `"question"`).
+
 ## 0.2.10 (2026-09-30)
 
 - A parsed-but-wrong-shape settings file now warns and continues to the next settings location (pattern ported from pi-references 0.1.8) instead of being silently skipped.

@@ -1,7 +1,7 @@
 import { mkdir, open } from "node:fs/promises";
 import path from "node:path";
 import { withFileMutationQueue, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { runIsolated } from "../lib/isolated-model";
+import { appendSecondaryUsage, runIsolated } from "../lib/isolated-model";
 import { type WorkspaceContext, workspaceContext } from "../lib/workspace-context";
 
 const SYSTEM = `Write a compact formal technical specification in Markdown. Use exactly these headings: Intent and Scope, Exclusions, Target Files, Requirements, Assumptions and Open Questions, Acceptance Criteria. Use EARS requirements: WHEN/IF/THEN/SHALL. Every acceptance criterion MUST be independently checkable. Every existing Target Files path MUST be a file in the supplied workspace tree. If no existing file applies, write "no existing target file" and label the proposed path "new"; its parent directory MUST be in the tree. Do not invent product routes, frameworks, or directories. Do not add prose before the document.`;
@@ -52,7 +52,7 @@ export function registerSpecs(pi: ExtensionAPI, activate: (file: string, ctx: Ex
       const context = await workspaceContext(ctx.cwd);
       showProgress("parsing context");
       showProgress("generating targets");
-      const content = await runIsolated(ctx, undefined, { systemPrompt: SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: `${context.prompt}\nINTENT\n${intent}` }], timestamp: Date.now() }] });
+      const content = await runIsolated(ctx, undefined, { systemPrompt: SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: `${context.prompt}\nINTENT\n${intent}` }], timestamp: Date.now() }] }, { onUsage: (rec) => appendSecondaryUsage(pi, "plan", rec, "specs") });
       showProgress("finalizing");
       const invalid = invalidExistingTargets(context, content);
       if (invalid.length) throw new Error(`Generated spec references invalid target(s): ${invalid.join(", ")}`);

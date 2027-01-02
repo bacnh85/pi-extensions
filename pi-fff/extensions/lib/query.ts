@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 
 export function normalizePathConstraint(
@@ -7,7 +7,15 @@ export function normalizePathConstraint(
 ): string | null {
   let trimmed = pathConstraint.trim();
   if (!trimmed) return null;
-  if (trimmed.startsWith("@")) trimmed = trimmed.slice(1);
+  if (trimmed.startsWith("@")) {
+    const normalizedForCheck = trimmed.replaceAll("\\", "/");
+    const globIdx = normalizedForCheck.search(/[*?[{]/);
+    const staticPrefix = globIdx < 0
+      ? normalizedForCheck
+      : normalizedForCheck.slice(0, globIdx).replace(/\/+$/, "");
+    const literalExists = staticPrefix.length > 0 && existsSync(path.resolve(cwd, staticPrefix));
+    if (!literalExists) trimmed = trimmed.slice(1);
+  }
   // Accept either platform separator, then validate traversal uniformly.
   trimmed = trimmed.replaceAll("\\", "/");
   if (/^[a-zA-Z]:/.test(trimmed) && !path.isAbsolute(trimmed)) {

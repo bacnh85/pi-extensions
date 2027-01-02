@@ -13,6 +13,7 @@ function harness(confirm = false) {
   const handlers: Record<string, Function[]> = {};
   const commands: Record<string, any> = {};
   const notifications: string[] = [];
+  const confirmCalls: Array<{ title: string; message: string; opts?: Record<string, unknown> }> = [];
   const pi: any = {
     registerTool(tool: any) { tools[tool.name] = tool; },
     registerCommand(name: string, command: any) { commands[name] = command; },
@@ -23,11 +24,14 @@ function harness(confirm = false) {
     cwd: process.cwd(),
     isProjectTrusted: () => true,
     ui: {
-      confirm: async () => confirm,
+      confirm: async (title: string, message: string, opts?: Record<string, unknown>) => {
+        confirmCalls.push({ title, message, opts });
+        return confirm;
+      },
       notify: (message: string) => notifications.push(message),
     },
   };
-  return { tools, handlers, commands, notifications, ctx };
+  return { tools, handlers, commands, notifications, confirmCalls, ctx };
 }
 
 describe("pi-munin extension", () => {
@@ -125,8 +129,8 @@ describe("pi-munin extension", () => {
     }
   });
 
-  it("cancels delete and share before SDK dispatch", async () => {
-    const { tools, ctx } = harness(false);
+  it("cancels delete and share before SDK dispatch and passes blockedKind permission", async () => {
+    const { tools, ctx, confirmCalls } = harness(false);
     MuninClient.prototype.invoke = async () => { throw new Error("SDK should not be called"); };
     const deleted = await tools.munin_delete.execute("id", { key: "memory-key" }, undefined, undefined, ctx);
     const shared = await tools.munin_share.execute("id", {
@@ -135,6 +139,20 @@ describe("pi-munin extension", () => {
     }, undefined, undefined, ctx);
     expect(deleted.details.cancelled).to.equal(true);
     expect(shared.details.cancelled).to.equal(true);
+    expect(confirmCalls).to.have.length(2);
+    expect(confirmCalls[0].opts).to.deep.equal({ blockedKind: "permission" });
+    expect(confirmCalls[1].opts).to.deep.equal({ blockedKind: "permission" });
+  });
+
+  it("handles Pi 1.2+ custom-message before_agent_start events cleanly", async () => {
+    const h = harness();
+    h.ctx.cwd = projectDir();
+    const result = await h.handlers.before_agent_start[0]({
+      messageType: "custom",
+      message: { role: "custom", customType: "wakeup", content: "ping", display: false },
+      systemPrompt: "BASE",
+    }, h.ctx);
+    expect(result.systemPrompt).to.include("Munin Memory Protocol");
   });
 
   it("calls capabilities with forceRefresh instead of a project payload", async () => {

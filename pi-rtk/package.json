@@ -1,6 +1,6 @@
 {
   "name": "@bacnh85/pi-rtk",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "Pi extension that routes shell commands through RTK for token savings.",
   "license": "MIT",
   "publishConfig": {
@@ -43,7 +43,7 @@
     "@earendil-works/pi-coding-agent": "*"
   },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "^1.1.0",
+    "@earendil-works/pi-coding-agent": "^1.12.0",
     "@types/node": "^22.0.0",
     "typescript": "^5.9.3"
   }

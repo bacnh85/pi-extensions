@@ -1,5 +1,5 @@
 import { buildSessionContext, convertToLlm, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { runIsolatedChain } from "./isolated-model";
+import { runIsolatedChain, type IsolatedUsageRecord } from "./isolated-model";
 import { createGuard, guardCheck, nextCycle, parseReviewOutput, type GuardState, type Severity } from "./emission-guard";
 import { parseModel, splitThinkingSuffix, type AdvisorConfig } from "./config";
 
@@ -136,6 +136,8 @@ export interface WatcherHost {
   appendEntry<T = unknown>(customType: string, data?: T): void;
   /** Error/status toast, liveness-gated by the caller (never leaks into a replaced session). */
   notify(message: string): void;
+  /** Optional usage sink for secondary advisor calls (feature-detected pi.appendUsage). */
+  appendUsage?(record: IsolatedUsageRecord, note?: string): void;
 }
 
 /** Injectable isolated-model call — defaults to the chain runner; tests pass a fake. */
@@ -171,6 +173,8 @@ export async function reviewTurn(rt: WatcherRuntime, ctx: ExtensionContext, host
           content: [{ type: "text", text: `<transcript>${evidence}</transcript>\n\nReview the latest turn. Reply with one strict-JSON note line or empty output.` }],
           timestamp: Date.now(),
         }],
+      }, {
+        onUsage: (usageRecord) => { host.appendUsage?.(usageRecord, "watch"); },
       });
       raw = result.text;
       rt.stats.lastModel = result.model;

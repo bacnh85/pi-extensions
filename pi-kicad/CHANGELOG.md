@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1 (2027-01-01)
+
+- **`/reload` and shutdown teardown**: register a `session_shutdown` handler in
+  `extensions/index.ts` calling the new `stopDaemon()` helper in
+  `extensions/lib/daemon.ts` so `/reload`, session switches, and quit cleanly
+  stop the managed Konnect child process, remove its temp config dir, and unbind
+  signal/exit listeners (instead of orphaning the daemon and leaking listeners).
+- Clear `port` and `startedAt` in `KonnectDaemon.stop()`.
+- Add unit test covering `session_shutdown` teardown and idle no-op behavior.
+
 ## 0.2.0 (2026-10-10)
 
 - **Deferred tool tier** (ceulen pattern): `kicad_call`, `kicad_batch`, `kicad_status` now register `exposure: "deferred"` — not declared to the model until `tool_search` loads them (they stay callable via `ctx.executeTool`/codemode). The package now force-activates `tool_search` in `session_start` when it defers tools (pi only auto-activates discovery for MCP servers). Unit tests pin the exposure flags and the activation branches.

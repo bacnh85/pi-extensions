@@ -14,7 +14,7 @@
  * Estimated token savings vs process-spawn: ~4-11K tokens per invocation.
  */
 
-import type { Message, Model } from "@earendil-works/pi-ai";
+import type { Message, Model, Usage } from "@earendil-works/pi-ai";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
@@ -138,6 +138,63 @@ export interface SubAgentResult {
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
+
+/**
+ * Record usage from an isolated in-process subagent run onto the parent session
+ * via feature-detected `pi.appendUsage()` (Pi 1.8.0+). Never throws; skips
+ * zero-token/zero-cost results and hosts that lack `appendUsage`.
+ */
+export function recordSubagentUsage(
+  pi: { appendUsage?: (record: { kind: string; provider: string; model: string; usage: Usage; note?: string }) => void },
+  result: Pick<SubAgentResult, "agent" | "model" | "messages" | "usage">,
+  note?: string,
+): void {
+  if (typeof pi.appendUsage !== "function") return;
+  let sawMessageUsage = false;
+  const usage: Usage = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 0,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  };
+  for (const msg of result.messages) {
+    if (msg.role !== "assistant" || !msg.usage) continue;
+    sawMessageUsage = true;
+    const u = msg.usage;
+    usage.input += u.input || 0;
+    usage.output += u.output || 0;
+    usage.cacheRead += u.cacheRead || 0;
+    usage.cacheWrite += u.cacheWrite || 0;
+    if (typeof u.cacheWrite1h === "number") usage.cacheWrite1h = (usage.cacheWrite1h ?? 0) + u.cacheWrite1h;
+    if (typeof u.reasoning === "number") usage.reasoning = (usage.reasoning ?? 0) + u.reasoning;
+    if (typeof u.imageOutput === "number") usage.imageOutput = (usage.imageOutput ?? 0) + u.imageOutput;
+    usage.totalTokens += u.totalTokens || ((u.input || 0) + (u.output || 0) + (u.cacheRead || 0) + (u.cacheWrite || 0));
+    usage.cost.input += u.cost?.input || 0;
+    usage.cost.output += u.cost?.output || 0;
+    usage.cost.cacheRead += u.cost?.cacheRead || 0;
+    usage.cost.cacheWrite += u.cost?.cacheWrite || 0;
+    usage.cost.total += u.cost?.total || 0;
+  }
+  if (!sawMessageUsage && result.usage) {
+    usage.input = result.usage.input || 0;
+    usage.output = result.usage.output || 0;
+    usage.cacheRead = result.usage.cacheRead || 0;
+    usage.cacheWrite = result.usage.cacheWrite || 0;
+    usage.totalTokens = usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
+    usage.cost.total = result.usage.cost || 0;
+  }
+  if (usage.totalTokens === 0 && usage.cost.total === 0) return;
+  const rawModel = result.model ?? "";
+  const slash = rawModel.indexOf("/");
+  const provider = slash > 0 ? rawModel.slice(0, slash) : "unknown";
+  const model = slash > 0 ? rawModel.slice(slash + 1) : (rawModel || "unknown");
+  const finalNote = note ?? result.agent;
+  try {
+    pi.appendUsage({ kind: "subagent", provider, model, usage, ...(finalNote ? { note: finalNote } : {}) });
+  } catch { /* best-effort usage reporting */ }
+}
 
 export function startHeartbeat(onHeartbeat: () => void, intervalMs = 30_000): () => void {
   const timer = setInterval(onHeartbeat, intervalMs);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -314,6 +314,29 @@ test("readDefaultMode and writeDefaultMode use XDG config path", () => {
     assert.equal(readDefaultMode(), "lite");
     assert.ok(existsSync(configPath));
     assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { defaultMode: "lite" });
+    assert.deepEqual(readdirSync(join(tempDir, "pi-ux")).filter((f) => f.includes(".tmp-")), []);
+  } finally {
+    if (previousXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = previousXdg;
+    if (previousDefault === undefined) delete process.env.PI_UX_DEFAULT_MODE;
+    else process.env.PI_UX_DEFAULT_MODE = previousDefault;
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("writeDefaultMode cleans up its temp file when rename fails", () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "pi-ux-config-fail-"));
+  const previousXdg = process.env.XDG_CONFIG_HOME;
+  const previousDefault = process.env.PI_UX_DEFAULT_MODE;
+  const configDir = join(tempDir, "pi-ux");
+  const configPath = join(configDir, "config.json");
+  mkdirSync(join(configPath, "blocker"), { recursive: true });
+  process.env.XDG_CONFIG_HOME = tempDir;
+  delete process.env.PI_UX_DEFAULT_MODE;
+
+  try {
+    assert.throws(() => writeDefaultMode("lite"));
+    assert.deepEqual(readdirSync(configDir).filter((f) => f.includes(".tmp-")), []);
   } finally {
     if (previousXdg === undefined) delete process.env.XDG_CONFIG_HOME;
     else process.env.XDG_CONFIG_HOME = previousXdg;

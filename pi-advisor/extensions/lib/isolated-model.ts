@@ -1,6 +1,40 @@
+import type { Usage } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { parseModel, splitThinkingSuffix } from "./config";
+
+export interface IsolatedUsageRecord {
+  provider: string;
+  model: string;
+  usage: Usage;
+}
+
+export type OnIsolatedUsage = (record: IsolatedUsageRecord) => void;
+
+export interface RunIsolatedOptions {
+  onDelta?: (delta: string) => void;
+  signal?: AbortSignal;
+  reasoning?: string;
+  /** Progress hook — every stream event (incl. non-text deltas) resets the caller's idle deadline. */
+  onEvent?: () => void;
+  onUsage?: OnIsolatedUsage;
+}
+
+export function hasNonZeroUsage(usage: Usage): boolean {
+  return usage.totalTokens > 0 || (usage.cost?.total ?? 0) > 0;
+}
+
+export function appendSecondaryUsage(
+  pi: { appendUsage?: (record: { kind: string; provider: string; model: string; usage: Usage; note?: string }) => void },
+  kind: string,
+  record: IsolatedUsageRecord,
+  note?: string,
+): void {
+  if (typeof pi.appendUsage !== "function" || !hasNonZeroUsage(record.usage)) return;
+  try {
+    pi.appendUsage({ kind, provider: record.provider, model: record.model, usage: record.usage, ...(note ? { note } : {}) });
+  } catch { /* best-effort usage reporting */ }
+}
 
 export interface IsolatedContext {
   systemPrompt: string;
@@ -31,12 +65,9 @@ export async function runIsolated(
   ctx: ExtensionContext,
   modelId: string | undefined,
   context: IsolatedContext,
-  onDelta?: (delta: string) => void,
-  signal?: AbortSignal,
-  reasoning?: string,
-  /** Progress hook — every stream event (incl. non-text deltas) resets the caller's idle deadline. */
-  onEvent?: () => void,
+  opts: RunIsolatedOptions = {},
 ): Promise<string> {
+  const { onDelta, signal, reasoning, onEvent, onUsage } = opts;
   // A trailing `:level` on the chain entry pins thinking for this candidate;
   // `:off` and no suffix fall back to the chain-wide reasoning (or the
   // provider default when that is unset too).
@@ -66,6 +97,11 @@ export async function runIsolated(
     if (event.type === "text_delta") onDelta?.(event.delta);
   }
   const result = await response.result();
+  if (result.usage && hasNonZeroUsage(result.usage) && onUsage) {
+    try {
+      onUsage({ provider: model.provider, model: model.id, usage: result.usage });
+    } catch { /* best-effort usage reporting */ }
+  }
   if (result.stopReason !== "stop") throw new Error(result.errorMessage ?? `Model stopped: ${result.stopReason}`);
   return text(result);
 }
@@ -108,22 +144,37 @@ function idleSignal(signal: AbortSignal | undefined, timeoutMs: number): { signa
  *  callers can reset progressive state when a dead candidate is replaced. */
 export type ChainOnDelta = (delta: string, attempt: number) => void;
 
+export interface RunIsolatedChainOptions {
+  onDelta?: ChainOnDelta;
+  signal?: AbortSignal;
+  reasoning?: string;
+  // ponytail: test seam — production callers use the 90s default
+  timeoutMs?: number;
+  onUsage?: OnIsolatedUsage;
+}
+
 export async function runIsolatedChain(
   ctx: ExtensionContext,
   models: readonly string[],
   context: IsolatedContext,
-  onDelta?: ChainOnDelta,
-  signal?: AbortSignal,
-  reasoning?: string,
-  // ponytail: test seam — production callers use the 90s default
-  timeoutMs: number = CANDIDATE_TIMEOUT_MS,
+  opts: RunIsolatedChainOptions = {},
 ): Promise<{ text: string; model: string }> {
+  const { onDelta, signal, reasoning, timeoutMs = CANDIDATE_TIMEOUT_MS, onUsage } = opts;
   let lastError: unknown;
   for (const [attempt, modelId] of models.entries()) {
     if (signal?.aborted) throw new Error("Advisor call aborted");
     const idle = idleSignal(signal, timeoutMs);
     try {
-      return { text: await runIsolated(ctx, modelId, context, (delta) => onDelta?.(delta, attempt), idle.signal, reasoning, idle.touch), model: modelId };
+      return {
+        text: await runIsolated(ctx, modelId, context, {
+          onDelta: (delta) => onDelta?.(delta, attempt),
+          signal: idle.signal,
+          reasoning,
+          onEvent: idle.touch,
+          onUsage,
+        }),
+        model: modelId,
+      };
     } catch (error) {
       // An abort is a caller decision, not a dead model — do not fall through.
       if (signal?.aborted) throw error;

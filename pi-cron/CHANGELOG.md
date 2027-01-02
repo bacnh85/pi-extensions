@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 (2027-01-01)
+
+- Widened `@earendil-works/pi-coding-agent` peerDependency cap from `<1.2.0` to `<1.13.0` (floor unchanged); bumped `@earendil-works/pi-coding-agent` devDependency to `^1.12.0`. Verified against Pi SDK 1.12.0.
+- Fixed: registered `session_shutdown` handler to disarm the scheduler interval timer and send `SIGTERM` to active headless child processes cleanly on `/reload`.
+- Security (backport from `ceulen` `b9afd84`): added `--` before `job.prompt` in both `renderExport` and `runHeadless` so leading-dash prompts cannot inject CLI flags, and created headless run logs with mode `0600`.
+
 ## 0.4.0 (2026-10-10)
 
 - **Deferred tool tier** (ceulen pattern): the `cron` tool now register `exposure: "deferred"` — not declared to the model until `tool_search` loads them (they stay callable via `ctx.executeTool`/codemode). The package now force-activates `tool_search` in `session_start` when it defers tools (pi only auto-activates discovery for MCP servers). Unit tests pin the exposure flags and the activation branches.

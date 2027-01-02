@@ -135,6 +135,22 @@ function stripLeadingAt(value: string): string {
   return value.trim().replace(/^@/, "");
 }
 
+function fileSearchWithAtFallback(f: FileFinder, rawQuery: string, pageSize: number) {
+  let query = rawQuery;
+  let result = f.fileSearch(query, { pageSize });
+  if (result.ok && result.value.items.length === 0 && rawQuery.startsWith("@")) {
+    const stripped = stripLeadingAt(rawQuery);
+    if (stripped && stripped !== rawQuery) {
+      const fallback = f.fileSearch(stripped, { pageSize });
+      if (fallback.ok && fallback.value.items.length > 0) {
+        result = fallback;
+        query = stripped;
+      }
+    }
+  }
+  return { result, query };
+}
+
 function companionStem(filePath: string): string {
   return path.posix.basename(filePath)
     .replace(/\.(test|spec|story|stories|type|types|style|styles|d|module)\./g, ".")
@@ -1588,11 +1604,12 @@ export default function fffExtension(pi: ExtensionAPI) {
         };
       }
       const limit = params.limit ?? DEFAULT_RESOLVE_LIMIT;
-      const pattern = stripLeadingAt(params.pattern);
+      const rawPattern = params.pattern.trim();
+      let pattern = rawPattern;
 
       let result;
       try {
-        result = f.fileSearch(pattern, { pageSize: Math.max(limit, 2) });
+        ({ result, query: pattern } = fileSearchWithAtFallback(f, rawPattern, Math.max(limit, 2)));
       } catch (e) {
         return {
           content: [{ type: "text", text: `Search error: ${(e as Error).message}` }],
@@ -1890,12 +1907,13 @@ export default function fffExtension(pi: ExtensionAPI) {
         };
       }
       const limit = params.limit ?? DEFAULT_RESOLVE_LIMIT;
-      const referenceQuery = stripLeadingAt(params.path);
+      const rawReference = params.path.trim();
+      let referenceQuery = rawReference;
 
       // Resolve the reference file first
       let refResult;
       try {
-        refResult = f.fileSearch(referenceQuery, { pageSize: limit * 2 });
+        ({ result: refResult, query: referenceQuery } = fileSearchWithAtFallback(f, rawReference, limit * 2));
       } catch (e) {
         return {
           content: [{ type: "text", text: `Search error: ${(e as Error).message}` }],
@@ -1925,7 +1943,7 @@ export default function fffExtension(pi: ExtensionAPI) {
       let relatedResult;
       try {
         relatedResult = f.fileSearch(
-          buildQuery(referenceDir === "." ? undefined : `${referenceDir}/`, stem),
+          referenceDir === "." ? stem : `${referenceDir}/ ${stem}`,
           { pageSize: limit * 3 },
         );
       } catch (e) {

@@ -157,7 +157,7 @@ export function renderExport(jobs: CronJob[], logsDir: string): string {
     const pin = `${j.model ? ` --model ${cronEscape(shellQuote(j.model))}` : ""}${j.thinking ? ` --thinking ${cronEscape(shellQuote(j.thinking))}` : ""}`;
     lines.push(`# job: ${j.name}`);
     lines.push(
-      `${j.schedule} cd ${cronEscape(shellQuote(j.cwd))} && pi -p --no-session${pin} ${cronEscape(shellQuote(j.prompt))} >> ${cronEscape(shellQuote(join(logsDir, `${j.name}.log`)))} 2>&1`,
+      `${j.schedule} cd ${cronEscape(shellQuote(j.cwd))} && pi -p --no-session${pin} -- ${cronEscape(shellQuote(j.prompt))} >> ${cronEscape(shellQuote(join(logsDir, `${j.name}.log`)))} 2>&1`,
     );
   }
   if (!jobs.some((j) => j.enabled)) lines.push("# (no enabled jobs)");
@@ -220,6 +220,8 @@ export interface HeadlessDeps {
   timeoutMs?: number;
   /** Grace between SIGTERM and SIGKILL. Default 5s. */
   escalateMs?: number;
+  /** Optional tracker for live headless child processes (cleaned up on shutdown). */
+  activeChildren?: Set<ReturnType<typeof spawn>>;
 }
 
 /**
@@ -227,18 +229,21 @@ export interface HeadlessDeps {
  * run): output is logged and the result is delivered back as a follow-up.
  */
 export function runHeadless(job: CronJob, deps: HeadlessDeps): void {
-  const { spawnFn, send, state, logsDir, jobsDir } = deps;
+  const { spawnFn, send, state, logsDir, jobsDir, activeChildren } = deps;
   const logPath = join(logsDir, `${job.name}-${new Date().toISOString().replace(/[:.]/g, "-")}.log`);
   let out = "";
   let done = false;
+  let child: ReturnType<typeof spawn> | undefined;
   const finish = (code: number | null, errMsg?: string) => {
     if (done) return;
     done = true;
     clearTimeout(killer);
     if (escalate) clearTimeout(escalate);
+    if (child) activeChildren?.delete(child);
     try {
       mkdirSync(logsDir, { recursive: true });
-      appendFileSync(logPath, out + (errMsg ? `\n[error] ${errMsg}\n` : ""));
+      // 0600: run logs carry full prompts; mode applies on create.
+      appendFileSync(logPath, out + (errMsg ? `\n[error] ${errMsg}\n` : ""), { mode: 0o600 });
     } catch {
       // log write is best-effort
     }
@@ -273,13 +278,13 @@ export function runHeadless(job: CronJob, deps: HeadlessDeps): void {
     timeoutMs,
   );
   killer.unref?.();
-  let child: ReturnType<typeof spawn>;
   try {
-    child = spawnFn("pi", [...headlessArgs(job), job.prompt], {
+    child = spawnFn("pi", [...headlessArgs(job), "--", job.prompt], {
       cwd: job.cwd,
       stdio: ["ignore", "pipe", "pipe"],
       env: childEnv(),
     });
+    activeChildren?.add(child);
   } catch (err) {
     clearTimeout(killer);
     finish(null, String(err));
@@ -522,10 +527,11 @@ export default function cronExtension(pi: ExtensionAPI) {
   const childMode = process.env.PI_CRON_DISABLED === "1";
 
   const send = pi.sendMessage.bind(pi);
+  const activeChildren = new Set<ReturnType<typeof spawn>>();
 
   function fire(job: CronJob): void {
     if (isPinned(job)) {
-      runHeadless(job, { spawnFn: spawn, send, state, logsDir: join(dir, "logs"), jobsDir: dir, timeoutMs: settings.timeoutMs });
+      runHeadless(job, { spawnFn: spawn, send, state, logsDir: join(dir, "logs"), jobsDir: dir, timeoutMs: settings.timeoutMs, activeChildren });
     } else {
       // ponytail: unpinned fires execute in THIS session — a session whose cwd
       // differs from job.cwd would run the prompt against the wrong project.
@@ -546,9 +552,16 @@ export default function cronExtension(pi: ExtensionAPI) {
     tickOnce({ dir, enabled: settings.enabled, fire });
   }
 
+  function disarmTimer(): void {
+    if (timer) {
+      clearInterval(timer);
+      timer = undefined;
+    }
+  }
+
   function armTimer(): void {
     if (childMode) return;
-    if (timer) clearInterval(timer);
+    disarmTimer();
     timer = setInterval(tick, settings.tickMs);
     timer.unref?.();
   }
@@ -563,6 +576,18 @@ export default function cronExtension(pi: ExtensionAPI) {
       readCronSettings(ctx?.cwd, { project: ctx?.isProjectTrusted?.() === true }),
     );
     armTimer(); // pick up a changed tickMs
+  });
+
+  pi.on("session_shutdown", () => {
+    disarmTimer();
+    for (const child of activeChildren) {
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        /* best-effort */
+      }
+    }
+    activeChildren.clear();
   });
 
   // (No agent_settled handling — the loop guard is purely time-based.)

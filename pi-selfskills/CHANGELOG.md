@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1 (2027-01-01)
+
+- **Typecheck**: add `tsconfig.json`, `typecheck` script (`tsc --noEmit`), and
+  `typescript` / `@types/chai` / `@types/mocha` devDependencies; verified clean
+  against Pi 1.12.0 types.
+- **Tests**: pass `Buffer.from(...)` to `snapshotDir` in
+  `extensions/test/backup.test.ts` to match its `Buffer` parameter contract.
+
 ## 0.4.0 (2026-10-10)
 
 - **Deferred tool tier** (ceulen pattern): the `skill_manage` tool now register `exposure: "deferred"` — not declared to the model until `tool_search` loads them (they stay callable via `ctx.executeTool`/codemode). The package now force-activates `tool_search` in `session_start` when it defers tools (pi only auto-activates discovery for MCP servers). Unit tests pin the exposure flags and the activation branches.

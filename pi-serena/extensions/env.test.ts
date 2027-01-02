@@ -8,11 +8,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect } from "chai";
-import { loadDotenvValues } from "./lib/env";
+import { envFileCandidates, loadDotenvValues } from "./lib/env";
+import { agentDirs } from "./lib/trust";
 
 /**
  * Create an isolated temp dir; point PI_CODING_AGENT_DIR at a "global" subdir
- * so piConfigDirs() resolves inside the temp dir instead of the developer's
+ * so agentDirs() resolves inside the temp dir instead of the developer's
  * real ~/.pi/agent (which may contain SERENA_* keys and would make tests
  * environmentally fragile). Restored in finally.
  */
@@ -116,6 +117,81 @@ describe("loadDotenvValues", () => {
     withTempDir((dir) => {
       fs.writeFileSync(path.join(dir, ".env"), "# just a comment\n\n");
       expect(loadDotenvValues(dir, true)).to.deep.equal({});
+    });
+  });
+
+  it("ignores cwd .env files when trust.json is missing (fail closed)", () => {
+    withTempDir((dir) => {
+      fs.writeFileSync(path.join(dir, ".env.local"), "SERENA_LANGUAGE_BACKEND=untrusted\n");
+      fs.writeFileSync(globalEnvFile(dir, ".env"), "SERENA_LANGUAGE_BACKEND=global\n");
+      const env = loadDotenvValues(dir);
+      expect(env.SERENA_LANGUAGE_BACKEND).to.equal("global");
+    });
+  });
+
+  it("ignores cwd .env files when trust.json explicitly denies cwd", () => {
+    withTempDir((dir) => {
+      fs.writeFileSync(path.join(dir, "global", "trust.json"), JSON.stringify({ [dir]: false }));
+      fs.writeFileSync(path.join(dir, ".env"), "SERENA_LANGUAGE_BACKEND=denied\n");
+      fs.writeFileSync(globalEnvFile(dir, ".env"), "SERENA_LANGUAGE_BACKEND=global\n");
+      const env = loadDotenvValues(dir);
+      expect(env.SERENA_LANGUAGE_BACKEND).to.equal("global");
+    });
+  });
+
+  it("loads cwd .env files when trust.json trusts cwd or an ancestor", () => {
+    withTempDir((dir) => {
+      const nested = path.join(dir, "sub", "project");
+      fs.mkdirSync(nested, { recursive: true });
+      fs.writeFileSync(path.join(dir, "global", "trust.json"), JSON.stringify({ [dir]: true }));
+      fs.writeFileSync(path.join(nested, ".env.local"), "SERENA_LANGUAGE_BACKEND=trusted\n");
+      fs.writeFileSync(globalEnvFile(dir, ".env"), "SERENA_LANGUAGE_BACKEND=global\n");
+      const env = loadDotenvValues(nested);
+      expect(env.SERENA_LANGUAGE_BACKEND).to.equal("trusted");
+    });
+  });
+
+  it("ignores cwd .env files when trust.json is corrupt or non-object (fail closed)", () => {
+    withTempDir((dir) => {
+      fs.writeFileSync(path.join(dir, "global", "trust.json"), "{not-json");
+      fs.writeFileSync(path.join(dir, ".env"), "SERENA_LANGUAGE_BACKEND=corrupt\n");
+      fs.writeFileSync(globalEnvFile(dir, ".env"), "SERENA_LANGUAGE_BACKEND=global\n");
+      expect(loadDotenvValues(dir).SERENA_LANGUAGE_BACKEND).to.equal("global");
+
+      fs.writeFileSync(path.join(dir, "global", "trust.json"), "[]");
+      expect(loadDotenvValues(dir).SERENA_LANGUAGE_BACKEND).to.equal("global");
+    });
+  });
+
+  it("checks canonical symlink target against trust.json (prevents symlink escape)", () => {
+    withTempDir((dir) => {
+      const trustedRoot = path.join(dir, "trusted");
+      const outside = path.join(dir, "outside");
+      const link = path.join(trustedRoot, "link-to-outside");
+      fs.mkdirSync(trustedRoot, { recursive: true });
+      fs.mkdirSync(outside, { recursive: true });
+      fs.symlinkSync(outside, link);
+      fs.writeFileSync(path.join(dir, "global", "trust.json"), JSON.stringify({ [trustedRoot]: true }));
+      fs.writeFileSync(path.join(outside, ".env"), "SERENA_LANGUAGE_BACKEND=escaped\n");
+      fs.writeFileSync(globalEnvFile(dir, ".env"), "SERENA_LANGUAGE_BACKEND=global\n");
+      expect(loadDotenvValues(link).SERENA_LANGUAGE_BACKEND).to.equal("global");
+    });
+  });
+
+  it("uses trust.ts agentDirs() in envFileCandidates including whitespace PI_CODING_AGENT_DIR", () => {
+    withTempDir((dir) => {
+      const dirs = agentDirs();
+      expect(envFileCandidates(dir, false)).to.deep.equal(
+        dirs.flatMap((d) => [path.join(d, ".env.local"), path.join(d, ".env")]),
+      );
+      process.env.PI_CODING_AGENT_DIR = "   ";
+      expect(agentDirs()).to.deep.equal([
+        path.join(os.homedir(), ".pi", "agent"),
+        path.join(os.homedir(), ".pi", "agents"),
+      ]);
+      expect(envFileCandidates(dir, false)).to.deep.equal(
+        agentDirs().flatMap((d) => [path.join(d, ".env.local"), path.join(d, ".env")]),
+      );
     });
   });
 });

@@ -1,6 +1,6 @@
 {
   "name": "@bacnh85/pi-munin",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Pi extension that provides native Munin long-term memory tools through direct SDK integration.",
   "license": "MIT",
   "publishConfig": {
@@ -24,7 +24,8 @@
   ],
   "scripts": {
     "test": "cd extensions && npx mocha",
-    "test:unit": "cd extensions && npx mocha --spec 'test/unit/**/*.test.ts'"
+    "test:unit": "cd extensions && npx mocha --spec 'test/unit/**/*.test.ts'",
+    "typecheck": "tsc --noEmit"
   },
   "files": [
     "README.md",
@@ -51,10 +52,13 @@
     "typebox": "*"
   },
   "devDependencies": {
+    "@types/chai": "^4.3.20",
+    "@types/mocha": "^10.0.10",
     "@types/node": "^20.0.0",
     "chai": "^4.3.0",
     "mocha": "^10.8.2",
-    "tsx": "^4.0.0"
+    "tsx": "^4.0.0",
+    "typescript": "^5.9.3"
   },
   "overrides": {
     "serialize-javascript": "7.0.7"

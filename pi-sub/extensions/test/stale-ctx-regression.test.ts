@@ -46,12 +46,13 @@ function makeState(ctx?: ReturnType<typeof makeCtx>): State {
     adapter: {
       id: "test",
       displayName: "Test",
+      fetchCalls,
       fetchUsage(signal?: AbortSignal) {
         fetchCalls.push(signal);
         return Promise.resolve({} as never);
       },
     },
-  } as State & { adapter: { fetchCalls: unknown[] } };
+  } as unknown as State & { adapter: { fetchCalls: unknown[] } };
 }
 
 test("debounce armed before session replacement no-ops after ctx is dropped (crash repro)", async () => {
@@ -87,7 +88,7 @@ test("debounce fires with the ctx installed at fire time, not arm time", async (
 
   scheduleRefresh(state);
   // Session replaced: old ctx dead, new session started with ctxB.
-  state.ctx = makeCtx();
+  state.ctx = makeCtx() as never;
   ctxA.invalidate();
 
   await sleep(REFRESH_DEBOUNCE_MS + 100);
@@ -144,7 +145,7 @@ function makePiHarness() {
     handlers: Record<string, (event: unknown, ctx: never) => Promise<void> | void>;
     commands: Record<string, { handler: (args: string, ctx: never) => Promise<void> }>;
   };
-  const state = extension(pi) as State;
+  const state = extension(pi as never) as State;
   return { pi, state };
 }
 
@@ -159,7 +160,7 @@ function stubFetch() {
 function startLiveSession(harness: ReturnType<typeof makePiHarness>, reason: string) {
   const ctxB = makeCtx();
   (ctxB as unknown as { model: unknown }).model = { provider: "zai", id: "glm-5.3" };
-  return harness.pi.handlers.session_start({ reason }, ctxB as never).then(() => ctxB);
+  return Promise.resolve(harness.pi.handlers.session_start({ reason }, ctxB as never)).then(() => ctxB);
 }
 
 test("60s interval fires against an orphaned stale ctx and self-disarms (pi-exit repro)", async (t) => {
@@ -237,7 +238,7 @@ const UNSUPPORTED_MODEL = { provider: "ollama", id: "qwen3" };
 
 test("late old-session shutdown does not drop the new session's ctx", async () => {
   const pi = makePi() as { handlers: Record<string, (event: unknown, ctx: never) => Promise<void> | void> };
-  extension(pi);
+  extension(pi as never);
 
   const ctxB = makeCtx();
   (ctxB as unknown as { model: unknown }).model = UNSUPPORTED_MODEL;
@@ -261,7 +262,7 @@ test("late old-session shutdown does not drop the new session's ctx", async () =
 
 test("late old-session shutdown leaves the live interval, generation, and invalidated ctx untouched", async () => {
   const pi = makePi() as { handlers: Record<string, (event: unknown, ctx: never) => Promise<void> | void> };
-  const state = extension(pi) as State;
+  const state = extension(pi as never) as State;
 
   // Supported model → session_start arms the 60s refresh interval. Stub fetch
   // so the fired refresh never leaves the test process.

@@ -336,7 +336,7 @@ export default function piReviewExtension(pi: ExtensionAPI): void {
   async function choosePreset(ctx: ExtensionCommandContext): Promise<{ preset: ReviewPreset; target: string } | undefined> {
     if (!ctx.hasUI) return { preset: "default", target: "" };
     const choices = ["Review uncommitted changes", "Review current branch", "Review a specific target", "Cancel"];
-    const choice = await ctx.ui.select("Select review scope", choices);
+    const choice = await ctx.ui.select("Select review scope", choices, { blockedKind: "question" });
     if (!choice || choice === choices[3]) return undefined;
     if (choice === choices[1]) return { preset: "branch", target: "" };
     if (choice === choices[2]) {

@@ -1,6 +1,6 @@
 import { buildSessionContext, convertToLlm, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { fuzzyFilter } from "@earendil-works/pi-tui";
-import { runIsolated } from "../lib/isolated-model";
+import { appendSecondaryUsage, runIsolated, type IsolatedUsageRecord, type OnIsolatedUsage } from "../lib/isolated-model";
 import { chooseModel, exactModel, modelRef, modelSearchText } from "../lib/model-picker";
 
 /** Default hard turn cap for a goal loop (Claude recommends bounding in the condition too). */
@@ -41,6 +41,7 @@ export interface GoalAccessors {
   loadConfig(ctx: ExtensionContext): Promise<{ model?: string; maxTurns: number }>;
   sendUserMessage(content: string, options?: { deliverAs?: "steer" | "followUp" }): void;
   sendMessage(message: { customType: string; content: string; display: boolean; details: unknown }): void;
+  appendUsage?(record: { kind: string; provider: string; model: string; usage: IsolatedUsageRecord["usage"]; note?: string }): void;
 }
 
 function activeModelKey(ctx: ExtensionContext): string | undefined {
@@ -93,7 +94,7 @@ function parseEvaluation(raw: string): { met: boolean; reason: string } {
   return { met: false, reason: text.slice(0, 300) || "evaluator response was not valid JSON" };
 }
 
-async function evaluateGoal(ctx: ExtensionContext, model: string | undefined, goal: GoalState): Promise<{ met: boolean; reason: string }> {
+async function evaluateGoal(ctx: ExtensionContext, model: string | undefined, goal: GoalState, onUsage?: OnIsolatedUsage): Promise<{ met: boolean; reason: string }> {
   const raw = await runIsolated(ctx, model, {
     systemPrompt: EVALUATOR_SYSTEM,
     messages: [{
@@ -101,7 +102,7 @@ async function evaluateGoal(ctx: ExtensionContext, model: string | undefined, go
       content: [{ type: "text", text: `${buildGoalTranscript(ctx)}\n\nGOAL CONDITION:\n${goal.condition}\n\nHas the goal condition been met based on the surfaced conversation above? Reply with strict JSON only.` }],
       timestamp: Date.now(),
     }],
-  });
+  }, { onUsage });
   return parseEvaluation(raw);
 }
 
@@ -122,7 +123,9 @@ export async function advanceGoal(ctx: ExtensionContext, a: GoalAccessors): Prom
   try {
     let result: { met: boolean; reason: string };
     try {
-      result = await evaluateGoal(ctx, await resolveGoalModel(ctx, a), started);
+      result = await evaluateGoal(ctx, await resolveGoalModel(ctx, a), started, (rec) => {
+        appendSecondaryUsage(a, "plan", rec, "goal");
+      });
     } catch (error) {
       // ponytail: evaluator failure pauses the loop instead of silently looping forever
       const current = a.getGoal();

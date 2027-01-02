@@ -20,8 +20,10 @@
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Input, truncateToWidth } from "@earendil-works/pi-tui";
+import * as tui from "@earendil-works/pi-tui";
 import type { Component, KeybindingsManager } from "@earendil-works/pi-tui";
+
+const { Input, truncateToWidth } = tui;
 
 // ---------------------------------------------------------------------------
 // Row model
@@ -216,6 +218,8 @@ export function openConfigPanel<T>(opts: ConfigPanelOpts<T>): Promise<void> {
       }
     };
     return model;
+  }, {
+    blocked: { kind: "question", message: title ?? "Configuration" },
   });
 }
 
@@ -323,9 +327,8 @@ export class ConfigPanelModel implements Component {
   private title: string;
   private flat: PanelRow[] = [];
   private selected = 0;
-  private scroll = 0; // first visible row index
   private editing: PanelRow | null = null;
-  private input: Input | null = null;
+  private input: tui.Input | null = null;
   /** Live suggestion list while editing a row that has completions. */
   private suggestions: PanelCompletionItem[] = [];
   private lastFilteredValue: string | null = null;
@@ -444,7 +447,6 @@ export class ConfigPanelModel implements Component {
 
     const visibleStart = groupStarts[first]!;
     const visibleEnd = groupStarts[last + 1] ?? total;
-    this.scroll = visibleStart;
 
     // Render the visible groups with correct absolute indices.
     for (let i = first; i <= last && i < this.groups.length; i++) {
@@ -513,6 +515,8 @@ export class ConfigPanelModel implements Component {
   }
 
   handleInput(data: string): void {
+    // Ignore Kitty key-release events when delivered directly to the component.
+    if (tui.isKeyRelease?.(data)) return;
     // While editing or prompting, route ALL keys to the inline input — except
     // suggestion navigation (↑/↓), pick (Tab or Enter), and list dismiss
     // (Esc) while a completion list is up. Enter PICKS the highlighted item

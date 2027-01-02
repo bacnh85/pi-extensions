@@ -35,7 +35,7 @@ const plainTheme = {
   bold: (t: string) => t,
 } as const;
 
-function renderLines(component: Text | import("@earendil-works/pi-tui").Container, width = 100): string[] {
+function renderLines(component: Text | import("@earendil-works/pi-tui").Container, width = 100): readonly string[] {
   if (component instanceof Text) return component.render(width);
   return component.render(width);
 }
